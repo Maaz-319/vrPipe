@@ -59,7 +59,7 @@ The versions below were the latest stable ones on 2026-12-01. **Lockfiles are th
 | `cvss` | `>=3.6,<4` | CVSS 3.1 vector → score/rating (FR-22). The LLM never does the math. |
 | `pyyaml` | `>=6.0` | Parse playbook front matter, seed index and specs |
 
-**Dev:** `pytest`, `pytest-asyncio`, `ruff`.
+**Dev:** `pytest`, `pytest-asyncio`, `ruff`, `pyright` (basic mode).
 
 **Explicitly not used** (decided in discussion):
 - **Deep Agents:** too token-heavy and non-deterministic for a bounded pipeline that we have to eval.
@@ -73,7 +73,7 @@ The versions below were the latest stable ones on 2026-12-01. **Lockfiles are th
 `python:3.12-slim` + uv (copied from `ghcr.io/astral-sh/uv`). `uv sync --frozen --no-dev`. The fastembed model cache is a named volume, so it downloads once.
 
 ### CORS
-The browser calls FastAPI directly from `localhost:3000`, so FastAPI allows CORS for `FRONTEND_ORIGIN` (default `http://localhost:3000`) only.
+The browser calls FastAPI directly from `localhost:3000`, so FastAPI allows CORS for `FRONTEND_ORIGIN` (default `http://localhost:3000`) only. Every call except `/api/health` also needs `Authorization: Bearer ${API_TOKEN}`, and Compose binds ports to `127.0.0.1`.
 
 ---
 
@@ -135,7 +135,7 @@ init_chat_model(settings.MODEL_LARGE, model_provider="openai",
 | `recharts` | 3.x | Dashboard and eval charts (bar, confusion matrix heat table) |
 | `shiki` | 4.x | YAML syntax highlighting on report detail (FR-37) |
 | `lucide-react` | – | Icons (ships with shadcn) |
-| SSE | native `EventSource` | Live timeline (no library needed) |
+| SSE | `@microsoft/fetch-event-source` 2.x | Live timeline. Native `EventSource` can't send the `Authorization` header (technical_plan §10.3). |
 
 **Lint:** ESLint (the Next.js config) + `tsc --noEmit`. Prettier is optional. If added, it's `prettier` + `prettier-plugin-tailwindcss`.
 
@@ -170,15 +170,15 @@ MODEL_LARGE=
 MODEL_JUDGE=
 
 # ── LangSmith ───────────────────────────
-LANGSMITH_TRACING=true
-LANGSMITH_API_KEY=
+LANGSMITH_TRACING=false                     # free plan: 5k traces/month per account; turn on when debugging. Evals turn it on themselves.
+LANGSMITH_API_KEY=                          # your own free account
 LANGSMITH_PROJECT=vrpipe-dev                # evals use vrpipe-eval
 LANGSMITH_DATASET=vrpipe-eval-v1
 
 # ── GitHub (fine-grained token, VAmPI fork only: contents RW + pull requests RW) ──
 GITHUB_TOKEN=
-GITHUB_REPO=<org-or-user>/VAmPI
-GITHUB_BASE_BRANCH=main
+GITHUB_REPO=Maaz-319/VAmPI
+GITHUB_BASE_BRANCH=master
 
 # ── App ─────────────────────────────────
 DATABASE_URL=postgresql://vrpipe:vrpipe@postgres:5432/vrpipe
@@ -188,6 +188,15 @@ MAX_CONCURRENT_REPORTS=2
 MAX_SPEC_ATTEMPTS=3
 CALIBRATE_RUNS=3
 RUNNER_TIMEOUT_SECONDS=60
+RUNNER_CALIBRATE_TIMEOUT_SECONDS=120
+REPORT_TIMEOUT_SECONDS=1200
+MAX_VALIDATE_CALLS=6
+MAX_AGENT_MODEL_CALLS=20
+MAX_TOKENS_SMALL=1500
+MAX_TOKENS_LARGE=4000
+MAX_TOKENS_JUDGE=1500
+LLM_TIMEOUT_SECONDS=60
+API_TOKEN=                       # long random string; Compose also passes it to the frontend as NEXT_PUBLIC_API_TOKEN
 EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
 ```
 
@@ -219,8 +228,6 @@ The `review_all` switch is **not** in `.env`. It's a runtime setting in the `app
 | New migration | `docker compose exec backend uv run alembic revision --autogenerate -m "…"` |
 | Regenerate the API client | `cd frontend && npm run gen:api` (backend must be running) |
 | Sync the eval dataset | `docker compose exec backend uv run python /evals/sync_dataset.py` |
-| Run an experiment | `docker compose exec backend uv run python /evals/run_experiment.py --target full --rag on` |
+| Run an experiment | `docker compose exec backend uv run python /evals/run_experiment.py --target full --rag on --run 1` |
 
-**Git conventions:**
-- Branch off `main` (`feat/…`, `fix/…`, `docs/…`) and open a PR. CI must pass before merging.
-- Never commit `.env`.
+**Git, code and PR conventions:** see `AGENTS.md`. First-time setup also runs `uvx pre-commit install --hook-type pre-commit --hook-type commit-msg`.

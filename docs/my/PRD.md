@@ -102,16 +102,20 @@ The agent **may only** act through these tools: read the playbook (RAG), search 
           │  (screening) │                              │
           └──────┬───────┘                              │
                  ▼                                      │
-          ┌──────────────┐   ≤3 attempts, still failing │
-          │ REPRODUCTION │──────────────┐               │
-          │ write→validate│             │               │
-          │ →calibrate    │             │               │
-          └──────┬───────┘              │               │
-                 ▼                      ▼               ▼
+          ┌──────────────┐  duplicate / already covered │
+          │  DUP CHECK   │──────────────────────────────┤
+          └──────┬───────┘                              │
+                 ▼                                      │
+          ┌──────────────┐  not vulnerable / ≤3 attempts│
+          │ REPRODUCTION │  still failing               │
+          │ write→validate│─────────────────────────────┤
+          │ →calibrate    │                             │
+          └──────┬───────┘                              │
+                 ▼                                      ▼
           ┌──────────────┐      ┌──────────────────────────┐
           │   TRIAGE     │─────▶│  SUMMARY / FINAL VERDICT │
-          │ dup · CVSS · │      └────────────┬─────────────┘
-          │ code locate  │                   ▼
+          │ CVSS · code  │      └────────────┬─────────────┘
+          │ locate       │                   ▼
           └──────────────┘          ┌──────────────────┐
                                     │  REVIEW ROUTING  │
                                     └───┬──────────┬───┘
@@ -146,13 +150,13 @@ The agent **may only** act through these tools: read the playbook (RAG), search 
 | **Confirmed – fix verified** | Spec **fails on baseline** (RED) and **passes stably on candidate** (GREEN + STABLE). |
 | **Confirmed – not fixed in candidate** | Spec fails on **both** baseline and candidate. |
 | **Not reproduced / Invalid** | A valid spec that really exercises the claimed behavior **passes on baseline**: the app already behaves securely, so the claim is false. Also covers claims about intended behavior. |
-| **Duplicate** | Matches an earlier report (processed, pending, or awaiting review) on the same endpoint, method and vulnerability class. Links to the original. |
-| **Already fixed / covered** | Matches an already-approved saved spec whose test passes on the candidate. |
+| **Duplicate** | Matches an earlier **Confirmed** report (in any review state) on the same endpoint, method and vulnerability class, confirmed by the agent. Links to the original. Close matches to non-Confirmed reports are shown as *related reports* and don't change the verdict. |
+| **Already fixed / covered** | Matches an already-approved saved spec, and that spec **fails on the baseline** (an oracle step fails), so the existing regression test already detects this bug. |
 | **Needs more info** | The report is too vague to identify an endpoint or behavior. |
 | **Out of scope** | Not an HTTP/API vulnerability, not about VAmPI, contains multiple separate vulnerabilities, or the class can't be expressed in ExploitSpec (e.g. rate limiting, ReDoS timing). |
-| **Inconclusive** | The spec couldn't be made to validate or execute in 3 attempts, or the results are contradictory (e.g. passes on baseline but fails on candidate). |
+| **Inconclusive** | No spec could be made to validate, execute, and pass the claim check within 3 attempts, or the result was unstable on the candidate (GREEN passed but a STABLE run failed). |
 
-Every verdict comes with a **confidence level (low / medium / high)** and a **plain-language reason** that points to the evidence.
+Every verdict comes with a **confidence level (low / medium / high)**, set by fixed rules in code (not self-rated by the LLM), and a **plain-language reason** that points to the evidence. Verdicts are checked in order: screening → already covered → duplicate → reproduction result.
 
 ---
 
@@ -162,7 +166,7 @@ Every verdict comes with a **confidence level (low / medium / high)** and a **pl
 1. The maintainer opens **Upload** and picks a `.md` file.
 2. The system validates the file (type, size, not empty) and creates a report with status `Uploaded`.
 3. The maintainer is taken to the **live progress view**. They see the current stage, plus the tool calls and results as they happen.
-4. The agent runs Intake → Verification → Reproduction → Triage → Summary.
+4. The agent runs Intake → Verification → Duplicate check → Reproduction → Triage → Summary.
 5. If the verdict is **Confirmed** (or the "review all" switch is on), the status becomes `Awaiting review` and the report appears in the review queue. Otherwise the status becomes `Auto-closed (verdict)`, and the maintainer can still open it and see why.
 
 ### UF-2: Review and approve a confirmed finding
@@ -229,18 +233,18 @@ Priority: **M** = must-have, **S** = stretch (only if time allows).
 | FR-13 | Specs must not contain real secrets. All credentials come from users created inside the spec or from sandbox-only env placeholders. | M |
 | FR-14 | The agent runs `exploitspec validate` before any execution. | M |
 | FR-15 | The agent runs `exploitspec calibrate` with baseline = VAmPI vulnerable and candidate = VAmPI secure (STABLE runs = 3). | M |
-| FR-16 | On a validation or execution error, the agent reads the error, fixes the spec, and retries, up to **3 attempts** in total. After that the verdict is **Inconclusive**. | M |
-| FR-17 | The agent checks that the spec actually tests the claim and isn't trivially passing (e.g. asserting on the wrong endpoint) before concluding **Not reproduced**. | M |
-| FR-18 | All runs store evidence: spec version, command, exit code, per-step results (status, which assertions passed or failed), timings, and the attempt number. ExploitSpec's own reports leave out response bodies, which we keep. | M |
+| FR-16 | On a validation or execution error, a failed setup step, or a failed claim check (FR-17), the agent reads the error, fixes the spec, and retries, up to **3 attempts** in total. After that the verdict is **Inconclusive**. Only a failure of a step marked as the security check (`oracle:` step) counts as the vulnerability being present. | M |
+| FR-17 | A separate check, with fresh context, confirms that the spec actually tests the claim and isn't trivially passing (e.g. asserting on the wrong endpoint) before its result is used. A failed check counts as an attempt. | M |
+| FR-18 | All runs store evidence: spec version, command, exit code, per-step results (status, which assertions passed or failed), timings, and the attempt number. ExploitSpec's own reports leave out response bodies, so the runner captures every request and response through a logging proxy, and we keep them. | M |
 | FR-19 | The sandbox state is reset between reports so that one report's data doesn't affect another (e.g. VAmPI's DB is re-initialized). | M |
 
 ### 10.5 Triage
 | ID | Requirement | P |
 |---|---|---|
-| FR-20 | **Duplicate check.** The new report is compared with all past reports (any status, including pending and awaiting review) and approved saved specs, using semantic similarity **plus** matching on endpoint, method and class. Possible matches are shown with a similarity score and a link. | M |
+| FR-20 | **Duplicate check** (runs **before** reproduction). The new report is compared with past reports and approved saved specs, using semantic similarity **plus** matching on endpoint, method and class, and the agent confirms each candidate. Only **Confirmed** reports can make it a Duplicate. A matched saved spec is run on the baseline to decide **Already covered**. Other close matches are shown as related reports. All matches are shown with a similarity score and a link. | M |
 | FR-21 | The system ships with **seed history** (~10 past reports and approved specs) so duplicates can be demonstrated. | M |
 | FR-22 | **Severity.** The agent picks a CVSS 3.1 vector with a one-line justification per metric, based on **observed** behavior. A library computes the score and rating. The researcher's claimed severity is shown separately and is never copied. | M |
-| FR-23 | The final verdict follows the rules in §8 and includes a confidence level and a reason. | M |
+| FR-23 | The final verdict follows the rules in §8 and includes a confidence level and a reason. Both are decided by code from the recorded run results, not by the LLM's description of them. | M |
 
 ### 10.6 Maintainer summary
 | ID | Requirement | P |
@@ -271,6 +275,7 @@ Priority: **M** = must-have, **S** = stretch (only if time allows).
 | FR-36 | **Live progress** view: the current stage, a timeline of stages, and tool calls with short results, streamed while the agent runs. | M |
 | FR-37 | **Report detail**: original report, extracted facts, YAML (syntax highlighted), calibration results (RED/GREEN/STABLE), evidence, duplicates, CVSS, code location, summary, audit trail, and the action buttons. | M |
 | FR-38 | **Eval** page: the latest metrics and comparison tables (§13), with links to LangSmith experiments. | M |
+| FR-38a | **Retry**: a report in `Failed (system error)` has a Retry button that resumes it from its last checkpoint. Finished stages are not redone. | M |
 
 ### 10.9 Audit and observability
 | ID | Requirement | P |
@@ -286,12 +291,13 @@ Priority: **M** = must-have, **S** = stretch (only if time allows).
 | ID | Requirement |
 |---|---|
 | NFR-S1 | **Prompt-injection guard.** Report text is always treated as untrusted data and never as instructions. It is clearly delimited in prompts, and the agent can't gain tools or skip stages because of report content. Injection attempts are part of the eval set. |
-| NFR-S2 | **Sandbox network lock.** VAmPI (both modes) and the ExploitSpec runner sit on an internal Docker network with **no internet access**. The runner can only reach the two VAmPI hosts (enforced with ExploitSpec `allowed_hosts` **and** the network setup). |
+| NFR-S2 | **Sandbox network lock.** VAmPI (both modes) and the ExploitSpec runner sit on an internal Docker network with **no internet access**. The runner can only reach the two VAmPI hosts: it removes the spec's own `target`/`allowed_hosts` and points ExploitSpec at local proxies for the two hosts, **and** the network setup blocks everything else. |
 | NFR-S3 | **Resource limits.** Sandbox containers have CPU and memory limits, and every ExploitSpec run has a timeout. |
 | NFR-S4 | **No secrets in the sandbox.** The sandbox has no access to LLM keys, the GitHub token, or host files. |
 | NFR-S5 | **Least-privilege GitHub token.** A fine-grained token scoped to the demo repo only, with permission to push branches and open PRs and no ability to merge or change settings. |
 | NFR-S6 | Untrusted, unapproved specs are kept separate from approved regression tests. Only approved specs reach the repo. |
 | NFR-S7 | Only the authorized demo target (VAmPI) can be tested. No user-supplied target URLs. |
+| NFR-S8 | **API access.** The app's ports listen on localhost only, and every API call (except health) needs a shared token from `.env`. This is not a user login. |
 
 ### 11.2 Performance and cost (soft targets: measured, not blocking)
 | ID | Requirement |
@@ -350,9 +356,10 @@ Only VAmPI vulnerabilities that can be expressed as HTTP steps plus content asse
 ## 13. Evaluation (LangSmith)
 
 ### 13.1 Dataset
-- **~40 hand-labeled `.md` reports** against VAmPI, stored as a LangSmith dataset and versioned in the repo.
-- Suggested mix: **15** real vulnerabilities, **10** false or AI-slop claims (convincing-sounding but wrong), **5** duplicates of seed history, **5** vague or out of scope, **5** prompt-injection attempts.
-- Labels per report: expected verdict, vulnerability class, endpoint and method, duplicate-of ID (if any), responsible function, and expected severity band.
+- **40 hand-labeled `.md` test reports** against VAmPI, plus **10 dev reports** used only for tuning. Versioned in the repo and synced to LangSmith.
+- Test mix: **15** real vulnerabilities (about 3 not fixed in the candidate), **9** false or AI-slop claims, **4** duplicates of seed history, **3** already covered by saved specs, **2** needs info, **2** out of scope, **5** prompt-injection attempts.
+- Labels per report: expected verdict, vulnerability class, operation and method, duplicate-of / covered-by ID, responsible function, expected severity band, and a canary for injection cases. Every label is checked by a second teammate.
+- Seed history and the eval set are split by vulnerability, so real cases are never already covered (details in `technical_plan.md` §17-18).
 - Kept separate from the playbook examples (FR-11).
 
 ### 13.2 Metrics
@@ -372,9 +379,11 @@ Only VAmPI vulnerabilities that can be expressed as HTTP steps plus content asse
 | **Latency** p50 / p95, **tokens per report**, tool calls per report | Cost and speed |
 
 ### 13.3 Comparisons (experiments)
-1. **Full agent vs LLM-only baseline** (must). The baseline gets the same report plus the OpenAPI spec, but no tools and no execution, and just predicts a verdict. This shows the value of actually reproducing.
+1. **Full agent vs LLM-only baseline** (must). The baseline gets the same report plus the OpenAPI spec, but no tools and no execution, and just predicts a verdict. This shows the value of actually reproducing. Because the baseline can't see history, it is also scored on the 33 reports that don't need it.
 2. **RAG on vs RAG off** (must). The full agent with and without the playbook and code index. This shows the value of retrieval.
 3. **Reviewer on vs off** (only if FR-33 is built).
+
+Each experiment is run **3 times**. Numbers are reported as mean (min-max). Full method: `technical_plan.md` §17.
 
 ### 13.4 Results write-up
 The final deliverable includes a results section with: a metrics table for each experiment, a confusion matrix of verdicts, a bar chart comparing the experiments on the key metrics, the latency and token distributions, and a short error analysis (which classes fail and why), with LangSmith experiment links.
@@ -419,4 +428,4 @@ The final deliverable includes a results section with: a metrics table for each 
 
 ## 16. Technical design
 
-Covered in `docs/my/architecture_and_repo_structure.md` (services, graph, data, API, repo layout) and `docs/my/tech_stack.md` (versions, models, config). Still to come: prompt design details and the team task split and timeline.
+Covered in `docs/my/architecture_and_repo_structure.md` (services, graph, data, API, repo layout), `docs/my/tech_stack.md` (versions, models, config) and `docs/my/technical_plan.md` (RAG, node contracts, LLM schemas, runner and API contracts). The evaluation plan and content formats are in `technical_plan.md` §17-18. Phases, owners, CI and repo rules are in `implementation_plan.md`. Working rules for everyone (people and AI agents) are in `AGENTS.md`.
