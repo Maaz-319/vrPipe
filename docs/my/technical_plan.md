@@ -712,7 +712,17 @@ class RunResult(BaseModel):
 ```
 Request bodies: `ValidateRequest{yaml}`, `CalibrateRequest{yaml, runs: int >= 1}`, `RunRequest{yaml, target: RunTarget}`.
 
-**Mapping steps to runs:** ExploitSpec's JSON field names aren't documented (day-1 check). If its JSON doesn't say which stage stopped or which run a step belongs to, the runner **derives it from the proxy log**, because each target has its own port and runs are sequential. One request per step is the norm. Redirects show up as extra exchanges linked to the same step.
+**Mapping steps to runs:** ExploitSpec's JSON gives the runs and steps directly (§9.4). The proxy log is only needed for `exchange_seqs` and `exchanges`.
+
+| Our field | From the ExploitSpec JSON |
+|---|---|
+| `stopped_at` | `RED` if `red` is false, else `GREEN` if `green` is false, else `STABLE` if `stable` is false, else `None` |
+| `runs` | `vulnerable`, then each entry of `fixed` in order |
+| `StepResult.index` | position in `steps` |
+| `StepResult.is_oracle` | step name starts with `oracle:` |
+| `skipped` steps | steps after a failed one are left out of the JSON, so fill them from the spec |
+| `failed_assertions` | built from `assertions` with `passed: false` |
+| `duration_ms` | `duration_ns` / 1,000,000 |
 
 ### 9.3 Spec rewriting (before every validate, run, and calibrate)
 1. `yaml.safe_load`. Reject the spec if it's larger than 64 KB, is more than one document, or isn't a mapping.
@@ -720,6 +730,57 @@ Request bodies: `ValidateRequest{yaml}`, `CalibrateRequest{yaml, runs: int >= 1}
 3. Reject `${NAME}` placeholders other than `RUN_ID`. The subprocess env is `{PATH, RUN_ID}` only.
 4. Clamp `defaults.timeout` to ≤ 10 s and `max_body_bytes` to ≤ 1 MiB.
 5. `subprocess.run([...], timeout=RUNNER_TIMEOUT_SECONDS)` with an argv list in a fresh temp dir, never `shell=True`.
+
+### 9.4 Measured tool behavior (day-1 checks)
+Measured with ExploitSpec v0.2.0 (linux_amd64) and the VAmPI submodule at `f16052d`.
+
+**JSON output**
+- `calibrate --format json`: `spec_id`, `red`, `green`, `stable`, `stable_runs` (the requested `--runs`), `vulnerable` (one run), `fixed` (list of runs), and `error` when not accepted.
+- With `--runs 3` the fixed target gets 3 runs in total, so GREEN is `fixed[0]`. `fixed` is `[]` when RED fails and `null` when the baseline could not be executed.
+- `run --format json`: `passed`, `failed`, `errors`, `results`.
+- A run has `spec_id`, `name`, `source`, `status`, `duration_ns`, `steps`. A step has `name`, `actor`, `status`, `http_status`, `duration_ns`, `assertions` (`kind`, `passed`, `expected`, `actual`), `captures`, `error`. There are no request or response bodies.
+- Exit codes: `0` accepted or passed, `1` failed or not accepted, `2` execution error.
+- `calibrate --format` takes `text` or `json`. `run` also takes `junit`.
+- The release schema requires `version`, `id`, `name`, `actors`, `steps`.
+
+```json
+{"name": "oracle: attacker cannot read the victim's book", "actor": "attacker", "status": "failed",
+ "http_status": 200, "duration_ns": 17757347,
+ "assertions": [{"kind": "status", "passed": false, "expected": "401 or 403 or 404", "actual": "200"},
+                {"kind": "body.not_contains", "passed": false, "expected": "not <redacted template value>"}]}
+```
+
+**`${RUN_ID}`**
+- Works in JSON body values and in paths. One `calibrate` call uses the same value for every run.
+- If it is unset, `validate` still passes, and `run` reports the step as `error` ("environment variable RUN_ID is required") with exit `2`.
+
+**VAmPI status codes**
+
+| Request | `vulnerable=1` | `vulnerable=0` |
+|---|---|---|
+| register, new user | 200 | 200 |
+| register, existing user | 200, `status: fail` | 200, `status: fail` |
+| register, missing field | 400 | 400 |
+| login, correct | 200 with `auth_token` | 200 with `auth_token` |
+| login, wrong password | 200, "Password is not correct for the given username." | 200, "Username or Password Incorrect!" |
+| login, unknown user | 200, "Username does not exist" | 200, "Username or Password Incorrect!" |
+| `GET /me`, with and without token | 200, 401 | 200, 401 |
+| `GET /users/v1`, `GET /users/v1/_debug` | 200 (`_debug` includes passwords) | 200 (`_debug` includes passwords) |
+| `GET /users/v1/{username}`, found and missing | 200, 404 | 200, 404 |
+| same, with `' OR '1'='1` | 200, another user | 404 |
+| add book, new and duplicate title | 200, 400 | 200, 400 |
+| read own book | 200 | 200 |
+| read another user's book | 200 with the secret | 404 |
+| update email, valid and invalid | 204, 400 | 204, 400 |
+| change another user's password | 204, the other user's password changes | 204, the caller's password changes |
+| delete a user as non-admin | 401 | 401 |
+
+**Database reset**
+- `GET /createdb` can return 500 with `UNIQUE constraint failed: books.book_title`, because the three seed books get random titles from `bookTitle0` to `bookTitle99` (about 3% of resets).
+- A reset counts only when it returns 200. Retry it before running any spec.
+
+**Network**
+- From inside the runner (skeleton from #2), `vampi-vuln` and `vampi-secure` answer 200 and `https://example.com` fails at name resolution.
 
 ---
 
@@ -868,9 +929,9 @@ Frontend: `NEXT_PUBLIC_API_TOKEN` is set from `API_TOKEN` in Compose. It isn't a
 ---
 
 ## 14. Day-1 checks added by this plan
-1. Get real `exploitspec run --format json` and `calibrate --format json` output from VAmPI and read `schemas/exploitspec.schema.json`. Confirm which fields give the stopped stage, per-step status, and run boundaries. Otherwise fall back to deriving them from the proxy log (§9.2).
-2. Confirm `${RUN_ID}` interpolation works in JSON body values and paths (needed for unique users across STABLE runs).
-3. Record VAmPI's real status codes for register (new user and existing user), login, and the main endpoints. Setup steps and the playbook depend on them.
+1. Get real `exploitspec run --format json` and `calibrate --format json` output from VAmPI and read `schemas/exploitspec.schema.json`. Confirm which fields give the stopped stage, per-step status, and run boundaries. Otherwise fall back to deriving them from the proxy log (§9.2). **Done, see §9.4.**
+2. Confirm `${RUN_ID}` interpolation works in JSON body values and paths (needed for unique users across STABLE runs). **Done, see §9.4.**
+3. Record VAmPI's real status codes for register (new user and existing user), login, and the main endpoints. Setup steps and the playbook depend on them. **Done, see §9.4.**
 4. Check whether OmniRoute exposes Cloudflare Clef (only for §8.4).
 5. Run `with_structured_output(method="function_calling")` with `ReportFactsOut` and `CvssOut` on every tier candidate.
 
