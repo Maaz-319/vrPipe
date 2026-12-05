@@ -276,7 +276,7 @@ App tables use SQLModel with Alembic migrations. LangGraph and langchain-postgre
 | `reports` | `id` (e.g. `VR-0042`), `title`, `filename`, `original_md`, `source` (app/seed/eval), `status`, `stage`, `verdict`, `confidence`, `verdict_rule_id`, `cvss_vector`, `cvss_score`, `severity`, `facts` (JSONB), `screening` (JSONB), `summary` (JSONB), `code_locations` (JSONB), `duplicates` (JSONB), `related` (JSONB), `covered_by` (JSONB), `review_all_at_routing`, `decision`, `decision_reason`, `decided_at`, `pr_url`, `pr_number`, `error`, `created_at`, `updated_at` |
 | `spec_attempts` | `id`, `report_id`, `attempt_no`, `yaml`, `prechecks` (JSONB), `claim_check` (JSONB), `calibrate_result` (JSONB), `exchanges` (JSONB, captured request/response bodies per FR-18), `outcome`, `exit_code`, `duration_ms`, `created_at` |
 | `audit_events` | `id`, `report_id`, `ts`, `kind`, `node`, `payload` (JSONB), `model`, `tokens_in`, `tokens_out` |
-| `saved_specs` | `id`, `report_id`, `vuln_class`, `endpoint`, `method`, `yaml`, `approved_at`, `pr_url` |
+| `saved_specs` | `id` (spec id, e.g. `SEED-001`), `report_id`, `vuln_class`, `operation_ids` (text[]), `methods` (text[]), `yaml`, `approved_at`, `pr_url` |
 | `app_settings` | `key`, `value` (JSONB). Row `review_all = false`. |
 
 The `reports` columns are a **read model** for the UI (fast dashboard queries). The graph state in the checkpointer stays the source of truth while a report is running. Nodes update `reports` as they finish.
