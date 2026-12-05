@@ -1,5 +1,6 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
+from hashlib import sha256
 from typing import Any, Protocol
 
 from pydantic import BaseModel
@@ -8,6 +9,10 @@ PLAYBOOK = "playbook"
 CODE = "code"
 HISTORY = "history"
 SAVED_SPECS = "saved_specs"
+
+
+def embedding_content_hash(text: str, embedding_model: str) -> str:
+    return sha256((text + embedding_model).encode()).hexdigest()
 
 
 class SourceDoc(BaseModel):
