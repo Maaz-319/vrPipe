@@ -18,21 +18,26 @@ The API must enforce access on the server for each record and action. An unpredi
 
 ## Oracle pattern
 
-An authenticated customer with no access to an order receives the denial response defined by ShopAPI's policy. That can be `403 Forbidden`, or `404 Not Found` if the API conceals whether the order exists.
-The response contains no private order fields or customer details. If the policy conceals existence, the response should be indistinguishable from the response for a missing order.
-A denied write leaves the order unchanged. An authorized owner can still perform the actions their permissions allow.
+ShopAPI returns `404 Not Found` with the generic JSON error code `ORDER_NOT_FOUND`
+when an order is missing or the authenticated customer lacks permission to access
+it. Both cases use the same response body. The response omits the order `id`,
+`customer_email`, and `items` fields so it reveals neither the order's existence
+nor its contents.
+
+A denied write leaves the order unchanged. An authenticated owner with read
+permission receives `200 OK` and the details of their own order.
 
 ## Example spec
 
-This example checks the owner side of the authorization policy. The fictional
-ShopAPI fixture contains order `demo-order-001`, owned by `customer@example.com`.
-The final check expects ShopAPI to return that order to its authenticated owner.
-The separate check that ShopAPI denies access to other customers remains pending.
+The fictional ShopAPI fixture contains order `demo-order-001`, owned by
+`customer@example.com`, and reserves `demo-order-missing` as an ID with no record.
+The example checks the owner's permitted read and the generic response for a
+missing order. The cross-account denial check remains pending.
 
 ```yaml
 version: "1"
 id: HW-bola-owner
-name: "bola: an order owner can read their own order"
+name: "bola: an owner can read their order and gets a generic error for a missing order"
 actors:
   owner: {}
 steps:
@@ -62,4 +67,20 @@ steps:
         equals:
           $.id: demo-order-001
           $.customer_email: customer@example.com
+  - name: "oracle: a missing order returns the generic error"
+    actor: owner
+    request:
+      method: GET
+      path: /api/orders/demo-order-missing
+      headers:
+        Authorization: "Bearer {{ owner_token }}"
+    expect:
+      status: 404
+      json:
+        equals:
+          $.code: ORDER_NOT_FOUND
+        not_exists:
+          - $.id
+          - $.customer_email
+          - $.items
 ```
