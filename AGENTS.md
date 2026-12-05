@@ -117,7 +117,8 @@ Write a short note in casual, easy English. Put it in the PR description and, fo
 ## 7. For AI agents
 
 - Follow every rule above. Where these rules and your default habits differ, these rules win.
-- Don't commit, push or open a PR unless the person you work with asks you to.
+- Before every commit, show the person you work with the diff and the commit message, and wait for their approval. After they approve, you may commit, push and open the PR.
+- Never run heavy installs or builds yourself: npm/npx installs, `uv add`, `uv lock`, `uv sync`, Docker builds and image pulls. Give the person the exact commands to run. Plain `docker compose up` and `docker compose down` are fine.
 - Stay inside the task. Don't refactor or "improve" other areas.
 - Don't edit `docs/my/` decisions on your own. Propose the change in the "Needs a decision" section.
 - Don't add dependencies without asking.

@@ -70,12 +70,12 @@ This doc explains **how** the system is built: services, the agent graph, data, 
 
 | Service | Image / build | Networks | Host port | Notes |
 |---|---|---|---|---|
-| `postgres` | `pgvector/pgvector:pg17` | app_net | 5432 (localhost only, for dev tools) | Volume `pgdata`. Init script runs `CREATE EXTENSION vector`. |
+| `postgres` | `pgvector/pgvector:0.8.7-pg17` | app_net | 5432 (localhost only, for dev tools) | Volume `pgdata`. Init script runs `CREATE EXTENSION vector`. |
 | `backend` | `./backend` | app_net, runner_net | 127.0.0.1:8000 | Holds all secrets (`.env`). Runs Alembic migrations on start. Volume `fastembed_cache`. |
 | `runner` | `./runner` | runner_net, sandbox_net | none | Gets no `.env`. Has CPU/memory limits and a per-command timeout. |
 | `vampi-vuln` | `./targets/vampi` | sandbox_net | none | `vulnerable=1`. Has CPU/memory limits. |
 | `vampi-secure` | `./targets/vampi` | sandbox_net | none | `vulnerable=0`. Has CPU/memory limits. |
-| `frontend` | `./frontend` | app_net | 127.0.0.1:3000 | `NEXT_PUBLIC_API_URL=http://localhost:8000`, `NEXT_PUBLIC_API_TOKEN` from `API_TOKEN`. |
+| `frontend` | `./frontend` | app_net | 127.0.0.1:3000 | `NEXT_PUBLIC_API_URL=http://localhost:8000`, `NEXT_PUBLIC_API_TOKEN` from `API_TOKEN`. Passed as **build args**, because Next.js bakes `NEXT_PUBLIC_*` into the bundle at build time. |
 
 **Why this meets the PRD's security NFRs:**
 - **NFR-S2 (network lock):** `runner_net` and `sandbox_net` are `internal: true`, so they have no route to the internet. The runner removes the spec's `target`/`allowed_hosts` and points ExploitSpec at its own loopback proxies, which forward only to the two VAmPI hosts.
