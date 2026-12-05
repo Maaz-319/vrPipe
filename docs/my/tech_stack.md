@@ -200,6 +200,8 @@ API_TOKEN=                       # long random string; Compose also passes it to
 EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
 ```
 
+`DATABASE_URL` keeps the plain `postgresql://` form (the LangGraph checkpointer needs it). SQLModel and Alembic use `settings.sqlalchemy_url`, which swaps in the psycopg 3 driver (`postgresql+psycopg://`).
+
 The `review_all` switch is **not** in `.env`. It's a runtime setting in the `app_settings` table, changed from the Settings page.
 
 ---
@@ -211,7 +213,7 @@ The `review_all` switch is **not** in `.env`. It's a runtime setting in the `app
 | `MODEL_SMALL` | _tbd_ |
 | `MODEL_LARGE` | _tbd_ |
 | `MODEL_JUDGE` | _tbd_ |
-| VAmPI fork commit | _tbd_ (upstream HEAD on 2026-12-01: `f16052d`) |
+| VAmPI fork commit | `f16052dce83f05847133ec98f01c5193a41de7d8` (same as upstream HEAD on 2026-12-01) |
 | ExploitSpec SHA256 (linux_amd64) | _tbd_ (copied from `SHA256SUMS`) |
 
 ---

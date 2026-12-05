@@ -1,0 +1,3 @@
+[submodule "targets/vampi"]
+	path = targets/vampi
+	url = https://github.com/Maaz-319/VAmPI

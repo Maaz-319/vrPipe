@@ -1,0 +1,86 @@
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17
+    environment:
+      POSTGRES_USER: vrpipe
+      POSTGRES_PASSWORD: vrpipe
+      POSTGRES_DB: vrpipe
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks: [app_net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vrpipe -d vrpipe"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    env_file: .env
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - fastembed_cache:/fastembed_cache
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks: [app_net, runner_net]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  runner:
+    build: ./runner
+    networks: [runner_net, sandbox_net]
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 512M
+
+  vampi-vuln:
+    build: ./targets/vampi
+    environment:
+      vulnerable: "1"
+    networks: [sandbox_net]
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+
+  vampi-secure:
+    build: ./targets/vampi
+    environment:
+      vulnerable: "0"
+    networks: [sandbox_net]
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+        NEXT_PUBLIC_API_TOKEN: ${API_TOKEN:-}
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: [app_net]
+    depends_on: [backend]
+
+networks:
+  app_net:
+    driver: bridge
+  runner_net:
+    internal: true
+  sandbox_net:
+    internal: true
+
+volumes:
+  pgdata:
+  fastembed_cache:
