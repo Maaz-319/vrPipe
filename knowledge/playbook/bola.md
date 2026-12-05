@@ -21,6 +21,8 @@ An unpredictable record identifier does not replace that check.
 
 ## Oracle pattern
 
+A secure API denies access to a record when the caller lacks permission, returns `403 Forbidden` or `404 Not Found` according to its policy, and omits the record's private fields.
+
 ShopAPI returns `404 Not Found` with the generic JSON error code `ORDER_NOT_FOUND`
 when an order is missing or the authenticated customer lacks permission to access
 it. Both cases use the same response body.
@@ -101,7 +103,7 @@ steps:
     capture:
       order_id:
         json_path: $.id
-  - name: "oracle: the owner can read their own order"
+  - name: Owner can read their own order
     actor: victim
     request:
       method: GET
