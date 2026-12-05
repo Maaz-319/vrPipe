@@ -1,0 +1,11 @@
+- id: SEED-002
+  file: reports/SEED-002.md
+  group: C
+  vuln_class: bola
+  operation_ids: [api_views.books.get_by_title]
+  methods: [GET]
+  verdict: not_reproduced
+  status: auto_closed
+  spec: null
+  facts: facts/SEED-002.json
+  decided_at: 2026-10-21
