@@ -272,7 +272,23 @@ Stage       = Literal["intake", "screening", "dup_check", "reproduction", "triag
 HttpMethod  = Literal["GET", "POST", "PUT", "PATCH", "DELETE"]
 Tier        = Literal["small", "large", "judge"]
 CONFIRMED_VERDICTS = {"confirmed_fix_verified", "confirmed_not_fixed"}
+
+AttemptOutcome = Literal["precheck_failed", "claim_check_failed", "spec_error", "setup_failed",
+                         "not_vulnerable", "red_not_fixed", "red_fix_verified", "unstable"]
+MatchKind   = Literal["exact", "semantic", "both"]
+Severity    = Literal["none", "low", "medium", "high", "critical"]
+EvidenceKind = Literal["facts", "screening", "attempt", "spec", "step", "exchange", "claim_check",
+                       "dup", "related", "covered", "cvss", "code", "verdict"]
+RequiredRole      = Literal["anonymous", "authenticated_user", "admin", "unknown"]
+ScreeningDecision = Literal["testable", "out_of_scope", "needs_info"]
+OutOfScopeReason  = Literal["not_http_api", "other_application", "unsupported_class",
+                            "infra_or_config", "intended_behavior"]
+NeedsInfoReason   = Literal["no_behavior", "no_reproduction_steps", "ambiguous_endpoint"]
+CodeRole          = Literal["handler", "model", "helper", "config"]
+RunTarget   = Literal["vulnerable", "secure"]        # defined in agent/schemas/runner.py, re-exported here
+StoppedAt   = Literal["RED", "GREEN", "STABLE"]      # defined in agent/schemas/runner.py, re-exported here
 ```
+`RunTarget` and `StoppedAt` live in `agent/schemas/runner.py` because that file is copied as-is to `runner/models.py` and can't import backend code. `enums.py` re-exports them, so every import still goes through `enums.py`.
 
 ---
 
@@ -309,6 +325,8 @@ Every node also updates the `reports` read-model row (status, stage, the JSONB c
 
 Each node is listed with its inputs, what it writes, its model tier, its LLM schema, and how it fails. "**Fails →**" means a `NodeError` that ends the report as `Failed (system error)` and can be retried (A2).
 
+The schemas below show fields and types. Every `*Out` field's `description` (§4) is in `agent/schemas/llm.py`, which is the source of truth for them. Domain models that only add fields to an `*Out` model subclass it.
+
 ### 6.1 `intake`: small tier
 **Reads:** `report_md` · **Writes:** `facts`
 
@@ -331,7 +349,7 @@ class ReportFactsOut(BaseModel):
     version_referenced: str | None
     distinct_vulnerabilities: int = Field(ge=0, description="How many separate vulnerabilities the report describes")
 ```
-**Domain `ReportFacts`** = `ReportFactsOut` + `facts_text` (§3.3, filled after screening) + `model`.
+**Domain `ReportFacts`** = `ReportFactsOut` + `facts_text: str | None` (§3.3, filled after screening) + `model: str`.
 **Fails →** a structured-output failure after retries.
 
 ### 6.2 `screening`: code first, then small tier
@@ -360,7 +378,23 @@ class ScreeningOut(BaseModel):
     reason: str = Field(description="One or two sentences for the maintainer")
 ```
 `intended_behavior` maps to the verdict `not_reproduced` (PRD §8: "claims about intended behavior").
-**Domain `Screening`** = decision + reasons + `mappings: list[EndpointMapping]` + `decided_by: "rule" | "llm"`.
+**Domain `Screening`:**
+```python
+class Screening(BaseModel):
+    decision: Literal["testable", "out_of_scope", "needs_info", "invalid_endpoint"]
+    out_of_scope_reason: OutOfScopeReason | Literal["multiple_vulnerabilities"] | None
+    needs_info_reason: NeedsInfoReason | Literal["no_endpoint"] | None
+    reason: str
+    mappings: list[EndpointMapping]
+    decided_by: Literal["rule", "llm"]
+
+class EndpointMapping(BaseModel):
+    claimed_method: HttpMethod | None
+    claimed_path: str
+    operation_id: str | None
+    method_matches: bool
+```
+The rule results land here: `multiple_vulnerabilities` → `out_of_scope`, `no_endpoint` → `needs_info`, and `invalid_endpoint` is its own decision (read by V8.3).
 
 ### 6.3 `dup_check`: code + small tier (+ sandbox for covered)
 **Reads:** `facts`, `screening` · **Writes:** `duplicates`, `related`, `covered_by`
@@ -375,7 +409,7 @@ class DuplicateJudgementOut(BaseModel):
     judgements: list[CandidateJudgementOut]
 ```
 - Code drops judgements whose `candidate_ref` wasn't offered, and treats any offered candidate without a judgement as **not** a match.
-- Domain `DuplicateMatch{report_id, score, match_kind, confirmed, reason}`, `RelatedReport{report_id, score, match_kind, verdict, status}`, `CoveredMatch{spec_id, report_id, run_ref, covered}`.
+- Domain `DuplicateMatch{report_id, score: float, match_kind: MatchKind, confirmed: bool, reason}`, `RelatedReport{report_id, score: float, match_kind: MatchKind, verdict: Verdict | None, status: Status}`, `CoveredMatch{spec_id, report_id, run_ref: str, covered: bool}`.
 - No candidates → no LLM call.
 
 ### 6.4 `reproduction`: `create_agent`, large tier
@@ -427,6 +461,25 @@ class ReproOutcome(BaseModel):
 ```
 `red` = the last attempt is `red_*`. `not_vulnerable` = the last attempt is `not_vulnerable`. Everything else, including running out of attempts, is `inconclusive`.
 
+**`SpecAttempt` (one per `calibrate_spec` call, saved to state and `spec_attempts`):**
+```python
+class AttemptPrechecks(BaseModel):
+    validation: ValidateResult             # runner /validate result (§9.2)
+    oracle_matches_operation: bool | None  # an oracle step hits a screened operation; None if not reached
+    passed: bool
+
+class SpecAttempt(BaseModel):
+    attempt_no: int
+    yaml: str
+    prechecks: AttemptPrechecks
+    claim_check: ClaimCheck | None         # None if pre-checks failed
+    calibrate: CalibrateResult | None      # None if pre-checks or the claim check failed
+    outcome: AttemptOutcome                # precheck_failed / claim_check_failed, or from classify()
+    error: str | None
+    created_at: datetime
+```
+`exit_code`, `duration_ms` and `exchanges` in `spec_attempts` come from `calibrate`.
+
 **Spec rules the runner enforces** (the playbook and prompt teach them; the runner checks them):
 - `target` is removed and replaced by the runner (§9.3).
 - `${...}` env placeholders are allowed only for `RUN_ID` (fresh per runner call). This gives unique usernames, e.g. `attacker_${RUN_ID}`.
@@ -443,7 +496,7 @@ class ClaimCheckOut(BaseModel):
     trivially_passing_risk: bool = Field(description="True if the oracle could pass regardless of the vulnerability")
     reason: str
 ```
-`passed = targets_claimed_endpoint and oracle_matches_claimed_impact and setup_creates_needed_actors and not trivially_passing_risk`. Each claim check is recorded in its `SpecAttempt`.
+`passed = targets_claimed_endpoint and oracle_matches_claimed_impact and setup_creates_needed_actors and not trivially_passing_risk`. Each claim check is recorded in its `SpecAttempt` as domain `ClaimCheck` = `ClaimCheckOut` + `passed: bool` + `model: str`.
 
 ### 6.6 `cvss`: large tier (only if `repro.outcome == "red"`)
 ```python
@@ -459,7 +512,7 @@ class CvssOut(BaseModel):
 ```
 - Input: facts plus **observed** evidence (the oracle step's failed assertions and response excerpt). The claimed severity is **not** in the prompt (FR-22).
 - Code builds `CVSS:3.1/AV:…`, and the `cvss` library computes `base_score` and `rating`.
-- Domain `CvssAssessment{vector, base_score, rating, metrics: [{metric, value, why}], claimed_severity}`.
+- Domain `CvssAssessment{vector, base_score: float, rating: Severity, metrics: list[CvssMetric], claimed_severity: str | None}`, with `CvssMetric{metric: "AV"|"AC"|"PR"|"UI"|"S"|"C"|"I"|"A", value: str, why: str}`.
 
 ### 6.7 `code_locate`: code + small tier (only if `repro.outcome == "red"`)
 ```python
@@ -471,8 +524,8 @@ class CodeLocationOut(BaseModel):
 class CodeLocateOut(BaseModel):
     locations: list[CodeLocationOut] = Field(min_length=1, max_length=3, description="Most responsible first")
 ```
-- Code rejects unknown `chunk_id`s, then maps each one to `CodeLocation{file, function, start_line, end_line, role, why, rank}`.
-- With RAG off, the schema is `{file, function, role, why}`, and lines come from an AST lookup only if the named function exists.
+- Code rejects unknown `chunk_id`s, then maps each one to `CodeLocation{file, function, start_line: int | None, end_line: int | None, role: CodeRole, why, rank: int}`.
+- With RAG off, the schema is `CodeLocateNoRagOut{locations: list[CodeLocationNoRagOut{file, function, role, why}]}`, and lines come from an AST lookup only if the named function exists.
 
 ### 6.8 `decide_verdict`: pure Python (`agent/verdict.py`)
 **Precedence (V8):**
@@ -532,7 +585,7 @@ class SummaryOut(BaseModel):
     responsible_code: list[ClaimOut]
     recommended_next_action: str
 ```
-- Code checks every ref against `evidence_index`. A claim with no valid ref is kept but marked `unsupported=True` and highlighted in the UI. The count of unsupported claims feeds the faithfulness eval.
+- Code checks every ref against `evidence_index`. A claim with no valid ref is kept but marked `unsupported=True` and highlighted in the UI. Domain `Claim` = `ClaimOut` + `unsupported: bool`. Domain `Summary` has the same sections as `SummaryOut`, typed `list[Claim]`, plus `model: str`. The count of unsupported claims feeds the faithfulness eval.
 - Sections that don't apply (e.g. CVSS for `needs_info`) come back empty.
 
 ### 6.10 `review_routing`, `human_review`, `integrate`, closers
@@ -613,10 +666,10 @@ exploitspec ──▶ 127.0.0.1:9001 ─ logging proxy ─▶ http://vampi-vuln:
 
 | Endpoint | Request | Response |
 |---|---|---|
-| `POST /validate` | `{yaml}` | `ValidateResult{ok, errors: [str], prechecks: {has_oracle, oracle_last, ...}}`. Runs our YAML checks + `exploitspec validate` (text output parsed). |
+| `POST /validate` | `{yaml}` | `ValidateResult{ok, errors: [str], prechecks: Prechecks{has_oracle, oracle_last, size_ok, placeholders_ok}}`. Runs our YAML checks + `exploitspec validate` (text output parsed). |
 | `POST /calibrate` | `{yaml, runs}` | `CalibrateResult` (below). Resets both VAmPIs first. |
 | `POST /run` | `{yaml, target: "vulnerable"\|"secure"}` | `RunResult{status, failed_step, failed_step_is_oracle, steps[], exchanges[], exit_code, duration_ms}`. Resets first. |
-| `GET /health` | – | ExploitSpec version, VAmPI reachability |
+| `GET /health` | – | `RunnerHealth{exploitspec_version, vampi_vulnerable: bool, vampi_secure: bool}` |
 
 ```python
 class StepResult(BaseModel):
@@ -643,7 +696,21 @@ class CalibrateResult(BaseModel):
     command: list[str]                    # the argv, for evidence (FR-18)
     exploitspec_version: str
     duration_ms: int
+
+class Exchange(BaseModel):                # one proxied request (§9.1)
+    seq: int; target: RunTarget; method: str; path: str
+    status: int | None                    # None if the upstream call failed
+    request_headers: dict[str, str]       # Authorization redacted
+    request_body: str | None; response_body: str | None   # capped at 8 KB each
+    ms: int
+
+class RunResult(BaseModel):
+    status: Literal["passed", "failed", "error"]
+    failed_step: int | None; failed_step_is_oracle: bool | None
+    steps: list[StepResult]; exchanges: list[Exchange]
+    exit_code: int; duration_ms: int
 ```
+Request bodies: `ValidateRequest{yaml}`, `CalibrateRequest{yaml, runs: int >= 1}`, `RunRequest{yaml, target: RunTarget}`.
 
 **Mapping steps to runs:** ExploitSpec's JSON field names aren't documented (day-1 check). If its JSON doesn't say which stage stopped or which run a step belongs to, the runner **derives it from the proxy log**, because each target has its own port and runs are sequential. One request per step is the norm. Redirects show up as extra exchanges linked to the same step.
 
@@ -677,6 +744,7 @@ class CalibrateResult(BaseModel):
 | `reason_required` | 422 | reject without a reason |
 | `not_failed` | 409 | retry on a report that isn't failed |
 | `github_unavailable` | 502 | PR status fetch failed |
+| `eval_not_found` | 404 | no `evals/results/latest.json` yet (§17.10) |
 
 ### 10.2 Endpoints
 
@@ -686,7 +754,7 @@ class CalibrateResult(BaseModel):
 | `GET /reports` | query `status, verdict, severity, q, limit=20 (≤100), offset=0, sort=-created_at` | `ReportListResponse{items: ReportListItem[], total, limit, offset}` |
 | `GET /reports/stats` | – | `{total, processing, awaiting_review, auto_closed, approved, rejected, failed, by_verdict: {verdict: n}}` |
 | `GET /reports/{id}` | – | `ReportDetailResponse` (below) |
-| `GET /reports/{id}/attempts/{n}` | – | `AttemptDetailResponse{attempt_no, yaml, outcome, claim_check, validate, calibrate (without raw), exchanges[]}` |
+| `GET /reports/{id}/attempts/{n}` | – | `AttemptDetailResponse{attempt_no, yaml, outcome, claim_check, validation, calibrate (without raw), exchanges[]}` |
 | `GET /reports/{id}/events` | query `after` or header `Last-Event-ID` | SSE (§10.3) |
 | `POST /reports/{id}/decision` | `{action: "approve"\|"reject", reason?: str(1..2000)}` | `202 {id, status}` |
 | `POST /reports/{id}/retry` | – | `202 {id, status: "processing"}` |
@@ -720,6 +788,9 @@ class ReportDetailResponse(ReportListItem):
     pr: PrDto | None
     error: ErrorDto | None                   # {node, message, retryable}
 ```
+**DTO rule:** each `*Dto` subclasses its domain model (`class CvssDto(CvssAssessment): pass`), so fields aren't repeated and a DTO can drift from the domain later if the UI needs it. The exceptions are `AttemptSummaryDto`, `ErrorDto` (fields as listed above) and `CalibrateDto` (`CalibrateResult` without `raw`).
+
+Other response names: `ReportCreatedResponse`, `ReportListResponse`, `ReportStatsResponse`, `ReportStatusResponse{id, status}` (both 202s), `DecisionRequest`, `PrStatusResponse`, `SettingsRequest`, `SettingsResponse`, `HealthResponse{status, db, runner, omniroute: "ok"|"error", rag: "ok"|"stale"}`. `GET /eval/latest` returns a plain dict for now.
 
 ### 10.3 SSE envelope
 ```
@@ -742,7 +813,7 @@ data: {"id":812,"report_id":"VR-0042","ts":"2026-12-05T10:15:02Z","kind":"tool_c
 | `injection_flag` | `{pattern, location}` |
 | `verdict` | `{value, confidence, rule_id}` |
 | `routing` | `{target, review_all}` |
-| `status_changed` | `{from, to}` |
+| `status_changed` | `{from, to}` (`from` is null for the first status) |
 | `human_action` | `{action, reason?}` |
 | `pr_opened` | `{url, number}` |
 | `error` | `{node, message, retryable}` |
