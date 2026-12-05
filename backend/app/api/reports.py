@@ -1,12 +1,12 @@
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Header, Path, Query, UploadFile, status
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
 from app import fixtures
-from app.agent.schemas.enums import Severity, Status, Verdict
+from app.agent.schemas.enums import ReportSort, Severity, Status, Verdict
 from app.api.problems import PROBLEM_RESPONSES, ProblemError
 from app.schemas.reports import (
     AttemptDetailResponse,
@@ -22,7 +22,6 @@ from app.schemas.reports import (
 router = APIRouter(prefix="/reports", tags=["reports"], responses=PROBLEM_RESPONSES)
 
 ReportId = Annotated[str, Path(pattern=r"^VR-\d{4,}$")]
-SortKey = Literal["created_at", "-created_at", "updated_at", "-updated_at"]
 HEARTBEAT_SECONDS = 15
 
 
@@ -54,7 +53,7 @@ async def list_reports(
     q: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
-    sort: SortKey = "-created_at",
+    sort: ReportSort = "-created_at",
 ) -> ReportListResponse:
     items = [
         item

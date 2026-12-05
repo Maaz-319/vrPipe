@@ -1,5 +1,5 @@
 import operator
-from typing import Annotated, Literal, TypedDict
+from typing import Annotated, TypedDict
 
 from app.agent.schemas.domain import (
     CodeLocation,
@@ -18,11 +18,12 @@ from app.agent.schemas.domain import (
     Summary,
     VerdictResult,
 )
+from app.agent.schemas.enums import ReportSource
 
 
 class VrState(TypedDict, total=False):
     report_id: str
-    source: Literal["app", "seed", "eval"]
+    source: ReportSource
     report_md: str
     rag_enabled: bool
     facts: ReportFacts

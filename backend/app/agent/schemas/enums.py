@@ -50,6 +50,9 @@ Stage = Literal[
 ]
 HttpMethod = Literal["GET", "POST", "PUT", "PATCH", "DELETE"]
 Tier = Literal["small", "large", "judge"]
+ReportSource = Literal["app", "seed", "eval"]
+DecisionAction = Literal["approve", "reject"]
+ReportSort = Literal["created_at", "-created_at", "updated_at", "-updated_at"]
 CONFIRMED_VERDICTS = {"confirmed_fix_verified", "confirmed_not_fixed"}
 
 AttemptOutcome = Literal[

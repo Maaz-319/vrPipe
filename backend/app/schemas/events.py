@@ -7,6 +7,7 @@ from app.agent.schemas.domain import Routing
 from app.agent.schemas.enums import (
     AttemptOutcome,
     Confidence,
+    DecisionAction,
     Stage,
     Status,
     Tier,
@@ -87,7 +88,7 @@ class StatusChangedPayload(BaseModel):
 
 
 class HumanActionPayload(BaseModel):
-    action: Literal["approve", "reject"]
+    action: DecisionAction
     reason: str | None = None
 
 

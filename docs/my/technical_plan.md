@@ -271,6 +271,9 @@ Stage       = Literal["intake", "screening", "dup_check", "reproduction", "triag
                       "verdict", "summary", "routing", "review", "integrate", "done"]
 HttpMethod  = Literal["GET", "POST", "PUT", "PATCH", "DELETE"]
 Tier        = Literal["small", "large", "judge"]
+ReportSource   = Literal["app", "seed", "eval"]
+DecisionAction = Literal["approve", "reject"]
+ReportSort     = Literal["created_at", "-created_at", "updated_at", "-updated_at"]
 CONFIRMED_VERDICTS = {"confirmed_fix_verified", "confirmed_not_fixed"}
 
 AttemptOutcome = Literal["precheck_failed", "claim_check_failed", "spec_error", "setup_failed",
@@ -297,7 +300,7 @@ StoppedAt   = Literal["RED", "GREEN", "STABLE"]      # defined in agent/schemas/
 ```python
 class VrState(TypedDict, total=False):
     report_id: str
-    source: Literal["app", "seed", "eval"]
+    source: ReportSource
     report_md: str                      # untrusted
     rag_enabled: bool                   # from config; eval toggles it
     facts: ReportFacts
