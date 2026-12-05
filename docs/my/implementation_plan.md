@@ -149,13 +149,16 @@ Content work (seed, eval, dev reports, playbook) runs alongside from day 1 and m
    - Create the folder tree from architecture §11, with the `targets/vampi` submodule pinned to a `Maaz-319/VAmPI` commit.
    - Add `compose.yaml` with the services and networks from architecture §2.1, ports bound to 127.0.0.1.
    - Add `.env.example` (tech_stack §7, technical_plan §12), `infra/postgres/init.sql` and the backend/runner/frontend skeleton projects with their lockfiles.
+   - Write `backend/app/config.py` (pydantic-settings `Settings`, every variable from `.env.example`).
+   - Set up Alembic in `backend/` (`alembic.ini`, `env.py` reading `DATABASE_URL` from Settings and SQLModel metadata, migrations run on backend start). U1 writes the models and the first migration.
+   - Add placeholder `backend/app/main.py` and `runner/app.py` so every container starts. M3 and A1 replace them.
 2. **M2 Contracts.** Transcribe into code:
    - `enums.py`, `llm.py` (`*Out` models) and `domain.py` (technical_plan §4, §6);
    - `state.py` (§5);
-   - the runner models (§9.2), shared with the runner as a small copied module. This is the one allowed duplicate, because the runner is a separate service.
+   - the runner models (§9.2) in `backend/app/agent/schemas/runner.py`, copied as-is to `runner/models.py`. This is the one allowed duplicate, because the runner is a separate service.
    - the API DTOs (§10.2, §10.3) and the problem codes (§10.1).
 3. **M3 Backend app skeleton.**
-   - Write `config.py` (Settings), the app factory and lifespan, and `GET /health`.
+   - Write the app factory and lifespan, and `GET /health`.
    - Add Bearer auth and problem+json errors.
    - Add the endpoints from §10.2 returning fixture data.
    - Add `build_graph` with stub nodes and the routing from technical_plan §2.
@@ -168,7 +171,7 @@ Content work (seed, eval, dev reports, playbook) runs alongside from day 1 and m
    - `FakeRunner` in `backend/app/runner_client.py`.
 2. **A2 Day-1 checks.** Do technical_plan §14 items 1-3 and architecture §13 items 1-2. Record the real ExploitSpec JSON fields, VAmPI status codes, and whether `${RUN_ID}` works. Update technical_plan §9 if the field names differ.
 3. **A3 Hand-written specs.**
-   - One `HW-<class>` spec per in-scope class, following §18.4.
+   - One `HW-<class>` spec per in-scope class in `runner/tests/specs/`, following §18.4. The runner integration tests (A7) use them.
    - Report which classes ExploitSpec can express (JWT weak key) and which endpoints stay vulnerable with `vulnerable=0`.
    - Confirm the groups A/B/C in technical_plan §18.1 (edit the table in a PR).
    - The group A specs become seed specs.
@@ -187,7 +190,7 @@ Content work (seed, eval, dev reports, playbook) runs alongside from day 1 and m
 
 **Sultan**
 1. **U1 Database.**
-   - SQLAlchemy models for every table in architecture §6, plus `spec_attempts`.
+   - SQLModel table models for every table in architecture §6, plus `spec_attempts`.
    - The first Alembic migration.
    - A `db/repo.py` with the basic create/get/list/update functions the API needs.
 2. **U2 Seed format.** Write `knowledge/seed/index.yaml` with 2 filled entries (one group A, one group C) following §18.2, plus their report `.md` files. Facts come in P1.

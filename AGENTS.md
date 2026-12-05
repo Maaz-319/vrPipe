@@ -49,6 +49,8 @@ docker compose up --build
 - The commit-msg hook and CI check these rules.
 
 ### Pull requests
+- Every task is a GitHub issue, tracked on the [vrPipe project board](https://github.com/users/Maaz-319/projects/7). Move your issue to **In progress** when you start.
+- If the PR finishes the whole issue, put `Closes #<issue>` in the PR description so the issue closes when the PR merges. If it's only part of the issue, write `Part of #<issue>` instead, and use `Closes` in the last PR.
 - Keep a PR under **1500 changed lines**. Not counted: lockfiles, generated API types, `.md` files, and content under `knowledge/`, `evals/dataset/` and `evals/results/`. Bigger PRs fail CI unless the repo owner adds the `large-pr` label.
 - Fill the PR template: **What changed / What works now / Needs a decision or flag**, in casual, plain English.
 - Reviewers are requested automatically from `CODEOWNERS`. If nobody was requested, ask a teammate and add them. 1 approval is needed to merge.
