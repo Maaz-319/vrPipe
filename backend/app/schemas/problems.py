@@ -15,6 +15,9 @@ ProblemCode = Literal[
     "not_failed",
     "github_unavailable",
     "eval_not_found",
+    "not_found",
+    "method_not_allowed",
+    "internal_error",
 ]
 
 PROBLEM_STATUS: dict[ProblemCode, int] = {
@@ -30,6 +33,9 @@ PROBLEM_STATUS: dict[ProblemCode, int] = {
     "not_failed": 409,
     "github_unavailable": 502,
     "eval_not_found": 404,
+    "not_found": 404,
+    "method_not_allowed": 405,
+    "internal_error": 500,
 }
 
 PROBLEM_TYPE_PREFIX = "https://vrpipe.local/problems/"

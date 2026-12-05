@@ -726,7 +726,7 @@ Request bodies: `ValidateRequest{yaml}`, `CalibrateRequest{yaml, runs: int >= 1}
 ## 10. API contracts (prefix `/api`)
 
 ### 10.1 Common
-- **Auth:** `Authorization: Bearer ${API_TOKEN}` on everything except `GET /api/health`. A missing or wrong token gets `401` (problem `unauthorized`).
+- **Auth:** `Authorization: Bearer ${API_TOKEN}` on everything except `GET /api/health`. A missing or wrong token gets `401` (problem `unauthorized`). An empty `API_TOKEN` rejects every protected call.
 - **Ports:** Compose publishes `127.0.0.1:8000` and `127.0.0.1:3000` only. CORS allows only `FRONTEND_ORIGIN`.
 - **IDs:** a report is `VR-0001` (from a Postgres sequence, zero-padded to 4 digits). The ExploitSpec `id` of an attempt is `VR-0001-A2`; a saved spec's is `VR-0001`.
 - **Times:** ISO 8601 UTC with `Z`.
@@ -745,6 +745,9 @@ Request bodies: `ValidateRequest{yaml}`, `CalibrateRequest{yaml, runs: int >= 1}
 | `not_failed` | 409 | retry on a report that isn't failed |
 | `github_unavailable` | 502 | PR status fetch failed |
 | `eval_not_found` | 404 | no `evals/results/latest.json` yet (§17.10) |
+| `not_found` | 404 | unknown path |
+| `method_not_allowed` | 405 | method not allowed on the path |
+| `internal_error` | 500 | unhandled server error (no internals in `detail`) |
 
 ### 10.2 Endpoints
 
