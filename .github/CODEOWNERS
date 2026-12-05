@@ -1,0 +1,55 @@
+* @Maaz-319
+
+/docs/ @Maaz-319
+
+/compose.yaml @Maaz-319 @Ahmad-Rzx
+/infra/ @Maaz-319 @Ahmad-Rzx
+/.github/ @Maaz-319 @Ahmad-Rzx
+/scripts/ @Maaz-319 @Ahmad-Rzx
+/.pre-commit-config.yaml @Maaz-319 @Ahmad-Rzx
+/.claude/ @Maaz-319 @Ahmad-Rzx
+/AGENTS.md @Maaz-319 @Ahmad-Rzx
+/CLAUDE.md @Maaz-319 @Ahmad-Rzx
+
+/backend/ @Maaz-319 @Ahmad-Rzx
+/backend/app/agent/schemas/ @Maaz-319 @Ahmad-Rzx
+/backend/app/schemas/ @Maaz-319 @Ahmad-Rzx
+/backend/app/agent/state.py @Maaz-319 @Ahmad-Rzx
+/backend/app/api/ @Maaz-319 @Ahmad-Rzx
+/backend/app/services/ @Maaz-319 @Ahmad-Rzx
+/backend/app/agent/graph.py @Maaz-319 @Ahmad-Rzx
+/backend/app/agent/nodes/review* @Maaz-319 @Ahmad-Rzx
+/backend/app/agent/nodes/integrate* @Maaz-319 @Ahmad-Rzx
+
+/runner/ @Ahmad-Rzx @Maaz-319
+/backend/app/runner_client.py @Ahmad-Rzx @Maaz-319
+/backend/app/agent/tools/ @Ahmad-Rzx @Maaz-319
+/backend/app/agent/nodes/reproduction* @Ahmad-Rzx @Maaz-319
+/backend/app/agent/verdict.py @Ahmad-Rzx @Maaz-319
+/backend/app/agent/middleware/ @Ahmad-Rzx @Maaz-319
+/backend/app/services/cvss.py @Ahmad-Rzx @Maaz-319
+
+/backend/app/rag/ @SomanAbbasi @Ahmad-Rzx
+/backend/app/agent/llm.py @SomanAbbasi @Ahmad-Rzx
+/backend/app/agent/nodes/intake* @SomanAbbasi @Ahmad-Rzx
+/backend/app/agent/nodes/screening* @SomanAbbasi @Ahmad-Rzx
+/backend/app/agent/baseline.py @SomanAbbasi @Ahmad-Rzx
+/evals/ @SomanAbbasi @Ahmad-Rzx
+/knowledge/playbook/ @SomanAbbasi @Ahmad-Rzx
+
+/backend/app/db/ @Sultan-io @Maaz-319
+/backend/alembic/ @Sultan-io @Maaz-319
+/backend/app/seed.py @Sultan-io @Maaz-319
+/backend/app/agent/nodes/routing* @Sultan-io @Maaz-319
+/backend/app/agent/nodes/summary* @Sultan-io @Maaz-319
+
+/frontend/ @ab-rahman4 @SomanAbbasi
+/frontend/package.json @Maaz-319
+/frontend/package-lock.json @Maaz-319
+
+/knowledge/seed/ @Sultan-io @ab-rahman4
+/evals/dataset/ @Sultan-io @ab-rahman4
+/evals/results/ @SomanAbbasi @Ahmad-Rzx
+
+/knowledge/seed/specs/ @Ahmad-Rzx @SomanAbbasi
+/runner/tests/specs/ @Ahmad-Rzx @SomanAbbasi

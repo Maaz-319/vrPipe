@@ -1,0 +1,22 @@
+default_install_hook_types: [pre-commit, commit-msg]
+
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: local
+    hooks:
+      - id: policy-staged
+        name: policy (env files)
+        entry: python scripts/ci/policy.py staged
+        language: python
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+      - id: policy-commit-msg
+        name: policy (commit message)
+        entry: python scripts/ci/policy.py commit-msg
+        language: python
+        stages: [commit-msg]
