@@ -62,7 +62,7 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
       - run: uv sync --frozen
@@ -81,7 +81,7 @@ jobs:
         working-directory: runner
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
       - run: uv sync --frozen
@@ -116,7 +116,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
       - name: check labels (skipped until evals/check_labels.py exists)
         run: |
           if [ -f evals/check_labels.py ]; then
