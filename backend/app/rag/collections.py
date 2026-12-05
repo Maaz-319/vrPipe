@@ -1,16 +1,19 @@
 from collections.abc import Callable, Mapping
 
 from app.rag.chunkers import (
-    CODE,
-    PLAYBOOK,
     MarkdownSectionChunker,
     PythonAstChunker,
     WholeDocChunker,
 )
-from app.rag.types import CollectionConfig, Loader, SourceDoc
-
-HISTORY = "history"
-SAVED_SPECS = "saved_specs"
+from app.rag.types import (
+    CODE,
+    HISTORY,
+    PLAYBOOK,
+    SAVED_SPECS,
+    CollectionConfig,
+    Loader,
+    SourceDoc,
+)
 
 
 def collection_configs(

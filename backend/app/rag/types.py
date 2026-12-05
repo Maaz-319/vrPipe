@@ -4,6 +4,11 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel
 
+PLAYBOOK = "playbook"
+CODE = "code"
+HISTORY = "history"
+SAVED_SPECS = "saved_specs"
+
 
 class SourceDoc(BaseModel):
     source_id: str

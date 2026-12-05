@@ -1,6 +1,7 @@
 import ast
 import re
 import tokenize
+import warnings
 from bisect import bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping
@@ -12,10 +13,8 @@ from types import MappingProxyType
 from pydantic import TypeAdapter
 
 from app.agent.schemas.enums import VulnClass
-from app.rag.types import Chunk, SourceDoc
+from app.rag.types import CODE, PLAYBOOK, Chunk, SourceDoc
 
-PLAYBOOK = "playbook"
-CODE = "code"
 PLAYBOOK_SECTIONS = {
     "Description": "description",
     "Attack pattern": "attack_pattern",
@@ -107,6 +106,19 @@ class MarkdownSectionChunker:
 type Definition = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
 
 
+def _parse_python(source: str, source_id: str) -> ast.Module:
+    if source_id not in {"api_views/users.py", "targets/vampi/api_views/users.py"}:
+        return ast.parse(source, filename=source_id)
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore",
+            message=r"^invalid escape sequence '\\\.'$",
+            category=SyntaxWarning,
+            lineno=162,
+        )
+        return ast.parse(source, filename=source_id)
+
+
 def _decorator_lines(source: str) -> dict[int, list[int]]:
     """Find opening decorator tokens by indentation, including parenthesized expressions."""
     lines: dict[int, list[int]] = defaultdict(list)
@@ -145,7 +157,7 @@ class PythonAstChunker:
 
     def chunk(self, doc: SourceDoc) -> list[Chunk]:
         source_text = doc.text.replace("\r\n", "\n").replace("\r", "\n")
-        module = ast.parse(source_text, filename=doc.source_id)
+        module = _parse_python(source_text, doc.source_id)
         lines = source_text.split("\n")
         decorators = _decorator_lines(source_text)
         definitions: list[tuple[Definition, str, str]] = []
@@ -180,7 +192,9 @@ class PythonAstChunker:
             end = node.end_lineno
             source = "\n".join(lines[start - 1 : end])
             text = "\n".join(
-                part for part in (qualname, ast.get_docstring(node), source) if part
+                part
+                for part in (doc.source_id, qualname, ast.get_docstring(node), source)
+                if part
             )
             chunks.append(
                 _make_chunk(

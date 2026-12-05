@@ -7,7 +7,7 @@ from app.agent.schemas.llm import ReportFactsOut
 def format_facts_text(
     facts: ReportFactsOut, mappings: Iterable[EndpointMapping]
 ) -> str:
-    """Format screened facts. Section 3.3 leaves missing-method serialization open."""
+    """Format screened facts, displaying the mapped operation ID or raw path alone when the HTTP method is absent."""
 
     operations: list[str] = []
     for mapping in mappings:

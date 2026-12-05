@@ -1,3 +1,4 @@
+import warnings
 from hashlib import sha256
 from textwrap import dedent
 
@@ -129,7 +130,10 @@ def test_python_ast_chunks_module_definitions_and_direct_methods() -> None:
         "operation_id": "listOrders",
     }
     assert function.payload.startswith("@route\nasync def list_orders():")
-    assert function.text.startswith("list_orders\nList saved orders.\n@route")
+    assert (
+        function.text
+        == f"{doc.source_id}\nlist_orders\nList saved orders.\n{function.payload}"
+    )
     assert cls.metadata["kind"] == "class"
     assert method.chunk_id == "code:example/orders.py:Order.label"
     assert method.metadata["kind"] == "method"
@@ -144,8 +148,32 @@ def test_python_ast_preserves_unicode_line_separators_in_source() -> None:
     [chunk] = PythonAstChunker(EMBEDDING_MODEL).chunk(doc)
 
     assert chunk.payload == source
-    assert chunk.text == f"greeting\n{source}"
+    assert chunk.text == f"{doc.source_id}\ngreeting\n{source}"
     assert chunk.metadata["end_line"] == 2
+
+
+@pytest.mark.parametrize(
+    ("source_id", "character", "line", "expected_count"),
+    [
+        ("api_views/users.py", ".", 162, 0),
+        ("targets/vampi/api_views/users.py", ".", 162, 0),
+        ("example/users.py", ".", 162, 1),
+        ("api_views/users.py", ".", 161, 1),
+        ("api_views/users.py", "q", 162, 1),
+    ],
+)
+def test_python_ast_suppresses_only_the_known_vampi_warning(
+    source_id: str, character: str, line: int, expected_count: int
+) -> None:
+    source = "\n" * (line - 1) + f'def sample(): return "\\{character}"'
+    doc = SourceDoc(source_id=source_id, text=source, metadata={})
+
+    with warnings.catch_warnings(record=True) as captured:
+        warnings.simplefilter("always", SyntaxWarning)
+        [chunk] = PythonAstChunker(EMBEDDING_MODEL).chunk(doc)
+
+    assert chunk.payload == source.lstrip("\n")
+    assert [item.category for item in captured] == [SyntaxWarning] * expected_count
 
 
 def test_python_ast_preserves_the_opening_token_of_a_multiline_decorator() -> None:
