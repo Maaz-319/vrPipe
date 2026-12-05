@@ -21,6 +21,7 @@ dependencies = [
     "PyGithub>=2.10,<3",
     "cvss>=3.6,<4",
     "pyyaml>=6.0",
+    "python-multipart>=0.0.20",
 ]
 
 [dependency-groups]

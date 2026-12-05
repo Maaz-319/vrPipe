@@ -1,0 +1,67 @@
+from typing import Literal
+
+from app.agent.schemas.enums import CONFIRMED_VERDICTS
+from app.agent.state import VrState
+
+
+class MissingStateError(KeyError):
+    """A routing function ran before the node that writes its input."""
+
+
+def route_after_screening(state: VrState) -> Literal["dup_check", "decide_verdict"]:
+    """Untestable reports skip straight to the verdict."""
+    screening = state.get("screening")
+    if screening is None:
+        raise MissingStateError("screening")
+    if screening.decision != "testable":
+        return "decide_verdict"
+    return "dup_check"
+
+
+def route_after_dup_check(state: VrState) -> Literal["reproduction", "decide_verdict"]:
+    """A covered match or a confirmed duplicate skips reproduction."""
+    covered = any(match.covered for match in state.get("covered_by", []))
+    duplicate = any(match.confirmed for match in state.get("duplicates", []))
+    if covered or duplicate:
+        return "decide_verdict"
+    return "reproduction"
+
+
+def route_after_reproduction(
+    state: VrState,
+) -> Literal["triage_fanout", "decide_verdict"]:
+    """Only a RED baseline goes on to CVSS and code locate."""
+    repro = state.get("repro")
+    if repro is None:
+        raise MissingStateError("repro")
+    if repro.outcome == "red":
+        return "triage_fanout"
+    return "decide_verdict"
+
+
+def route_after_review_routing(
+    state: VrState,
+) -> Literal["human_review", "auto_close"]:
+    """Confirmed verdicts, or every verdict when review_all is on, go to a human."""
+    verdict = state.get("verdict")
+    routing = state.get("routing")
+    if verdict is None or routing is None:
+        raise MissingStateError("verdict" if verdict is None else "routing")
+    if verdict.value in CONFIRMED_VERDICTS or routing.review_all:
+        return "human_review"
+    return "auto_close"
+
+
+def route_after_human_review(
+    state: VrState,
+) -> Literal["integrate", "close_approved", "rejected"]:
+    """Approve on a Confirmed verdict opens a PR; other approvals just close."""
+    decision = state.get("decision")
+    verdict = state.get("verdict")
+    if decision is None or verdict is None:
+        raise MissingStateError("decision" if decision is None else "verdict")
+    if decision.action == "reject":
+        return "rejected"
+    if verdict.value in CONFIRMED_VERDICTS:
+        return "integrate"
+    return "close_approved"

@@ -50,6 +50,7 @@ The versions below were the latest stable ones on 2026-12-01. **Lockfiles are th
 | `fastapi` | `>=0.165,<1` | REST API, auto OpenAPI → typed frontend client |
 | `uvicorn[standard]` | `>=0.55,<1` | ASGI server |
 | `sse-starlette` | `>=3.7,<4` | `EventSourceResponse` for live progress (FR-36) |
+| `python-multipart` | `>=0.0.20` | Multipart parsing FastAPI needs for the `POST /reports` file upload |
 | `sqlmodel` | `>=0.0.50` | Table models = Pydantic models; readable for everyone |
 | `alembic` | `>=1.20,<2` | Schema migrations, run automatically on backend start |
 | `psycopg[binary,pool]` | `>=3.3,<4` | Postgres driver (used by SQLModel, the checkpointer and langchain-postgres) |
