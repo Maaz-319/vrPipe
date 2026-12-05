@@ -62,7 +62,7 @@ Settings → General:
 If GitHub shows "Metadata restrictions" for branch names or commit messages on this plan, you can add them as an extra layer. The CI policy job covers them either way.
 
 ### 3.2 `.github/workflows/ci.yml`
-- **Trigger:** `pull_request` to `main` (types `opened`, `synchronize`, `reopened`, `edited`). No push trigger.
+- **Trigger:** `pull_request` to `main` (types `opened`, `synchronize`, `reopened`, `edited`, `labeled`, `unlabeled`). No push trigger.
 - **Concurrency:** one run per PR, cancel in progress.
 
 | Job | Runs when | Does |
