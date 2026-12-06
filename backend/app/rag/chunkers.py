@@ -6,14 +6,13 @@ from bisect import bisect_right
 from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from hashlib import sha256
 from io import StringIO
 from types import MappingProxyType
 
 from pydantic import TypeAdapter
 
 from app.agent.schemas.enums import VulnClass
-from app.rag.types import CODE, PLAYBOOK, Chunk, SourceDoc
+from app.rag.types import CODE, PLAYBOOK, Chunk, SourceDoc, embedding_content_hash
 
 PLAYBOOK_SECTIONS = {
     "Description": "description",
@@ -41,7 +40,7 @@ def _make_chunk(
         text=text,
         payload=payload,
         metadata=doc.metadata | metadata,
-        content_hash=sha256((text + embedding_model).encode()).hexdigest(),
+        content_hash=embedding_content_hash(text, embedding_model),
     )
 
 

@@ -1,15 +1,21 @@
 import asyncio
-from collections.abc import Awaitable
+import logging
+from collections.abc import Awaitable, Callable
+from typing import Literal
 
 import httpx
 import psycopg
 from psycopg_pool import AsyncConnectionPool
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.config import settings
 from app.runner_client import Runner
 from app.schemas.health import HealthResponse, ServiceState
 
 CHECK_TIMEOUT_SECONDS = 3.0
+logger = logging.getLogger(__name__)
+
+type RagModelCheck = Callable[[], Awaitable[list[str]]]
 
 
 async def _db_ok(pool: AsyncConnectionPool) -> bool:
@@ -35,19 +41,49 @@ async def _state(check: Awaitable[bool]) -> ServiceState:
     return "ok" if ok else "error"
 
 
+async def rag_models_match(check: RagModelCheck, *, log_mismatch: bool = False) -> bool:
+    mismatches = await check()
+    if mismatches and log_mismatch:
+        logger.error(
+            "Stored embeddings use a different model in collections: %s",
+            ", ".join(mismatches),
+        )
+    return not mismatches
+
+
+async def rag_model_state(
+    check: RagModelCheck | None, *, log_mismatch: bool = False
+) -> Literal["ok", "stale"]:
+    if check is None:
+        return "stale"
+    try:
+        matched = await asyncio.wait_for(
+            rag_models_match(check, log_mismatch=log_mismatch), CHECK_TIMEOUT_SECONDS
+        )
+    except (SQLAlchemyError, psycopg.Error, TimeoutError, OSError):
+        if log_mismatch:
+            logger.error("Could not check the stored embedding model")
+        return "stale"
+    return "ok" if matched else "stale"
+
+
 async def check_health(
-    pool: AsyncConnectionPool, runner: Runner, http: httpx.AsyncClient
+    pool: AsyncConnectionPool,
+    runner: Runner,
+    http: httpx.AsyncClient,
+    rag_model_check: RagModelCheck | None = None,
 ) -> HealthResponse:
-    """Check Postgres, the runner and OmniRoute concurrently. RAG is stale until indexing lands."""
-    db, runner_state, omniroute = await asyncio.gather(
+    """Check service connectivity and the configured RAG model concurrently."""
+    db, runner_state, omniroute, rag = await asyncio.gather(
         _state(_db_ok(pool)),
         _state(runner.health(CHECK_TIMEOUT_SECONDS)),
         _state(_omniroute_ok(http)),
+        rag_model_state(rag_model_check),
     )
     return HealthResponse(
         status="ok" if db == "ok" and runner_state == "ok" else "error",
         db=db,
         runner=runner_state,
         omniroute=omniroute,
-        rag="stale",
+        rag=rag,
     )
