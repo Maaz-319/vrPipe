@@ -718,11 +718,16 @@ Request bodies: `ValidateRequest{yaml}`, `CalibrateRequest{yaml, runs: int >= 1}
 |---|---|
 | `stopped_at` | `RED` if `red` is false, else `GREEN` if `green` is false, else `STABLE` if `stable` is false, else `None` |
 | `runs` | `vulnerable`, then each entry of `fixed` in order |
+| `TargetRun.target` | `vulnerable` for the `vulnerable` run, `secure` for each `fixed` run |
+| `TargetRun.run_no` | 1-based position in `runs` |
+| `TargetRun.status` | the run's `status` |
+| `failed_step`, `failed_step_is_oracle` | the first step whose `status` is `failed` or `error`, else `None` |
 | `StepResult.index` | position in `steps` |
 | `StepResult.is_oracle` | step name starts with `oracle:` |
 | `skipped` steps | steps after a failed one are left out of the JSON, so fill them from the spec |
 | `failed_assertions` | built from `assertions` with `passed: false` |
 | `duration_ms` | `duration_ns` / 1,000,000 |
+| `RunResult` | `run --format json`: the one entry in `results`, mapped like a run above, with `exit_code` from the process |
 
 ### 9.3 Spec rewriting (before every validate, run, and calibrate)
 1. `yaml.safe_load`. Reject the spec if it's larger than 64 KB, is more than one document, or isn't a mapping.
