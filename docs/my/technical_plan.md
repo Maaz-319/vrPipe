@@ -178,7 +178,7 @@ class Retriever:
 ```
 
 - **Embedder:** a small `FastEmbedEmbeddings(Embeddings)` wrapper, run through `asyncio.to_thread` because fastembed is CPU-bound. 384 dimensions.
-- **Store:** `langchain-postgres` `PGVectorStore`, one table per collection, with metadata columns for the filter fields.
+- **Store:** `langchain-postgres` `PGVectorStore` remains the store, with one table per collection and metadata columns for the filter fields. Use SQLAlchemy Core only for the `operation_ids` / `methods` overlap filter in `get_by_filter` and for metadata-only updates.
 - **Embedding-model guard:** on startup, if any row's `embedding_model` differs from `EMBEDDING_MODEL`, the backend logs an error and `/health` reports `rag: stale` until `python -m app.rag.index --all --rebuild` runs.
 
 ### 3.2 Collections
