@@ -1136,9 +1136,9 @@ As in PRD §13.5, measured on the mean of the runs.
 ### 18.1 Vulnerability groups (seed vs eval)
 | Group | Seed has | Eval uses it for | Candidate vuln (confirmed in P0 by the day-1 specs) |
 |---|---|---|---|
-| A | Confirmed report + saved spec | `covered` cases | Excessive data exposure (`/users/v1/_debug`) |
+| A | Confirmed report + saved spec | `covered` cases | SQLi (`GET /users/v1/{username}`, `api_views.users.get_by_username`) |
 | B | Confirmed report, **no spec** (legacy, before specs existed) | `duplicate` cases | User and password enumeration |
-| C | No Confirmed report (only rejected / not reproduced ones) | all `real` cases | BOLA, mass assignment, SQLi, unauthorized password change (+ JWT weak key if a spec can express it) |
+| C | No Confirmed report (only rejected / not reproduced ones) | all `real` cases | BOLA, mass assignment, unauthorized password change, excessive data exposure (`/users/v1/_debug` still leaks with `vulnerable=0`, so it supplies the ~3 `confirmed_not_fixed` cases) (+ JWT weak key if a spec can express it) |
 | out of scope | Out-of-scope reports | `out_of_scope` cases | ReDoS, rate limiting, JWT weak key if no spec can express it |
 
 ExploitSpec can't compute an HMAC, and VAmPI tokens live 60 s. So "JWT bypass via weak signing key" is likely out of scope. The day-1 specs decide.
@@ -1151,8 +1151,8 @@ ExploitSpec can't compute an HMAC, and VAmPI tokens live 60 s. So "JWT bypass vi
 - id: SEED-001
   file: reports/SEED-001.md
   group: A                      # A | B | C | oos
-  vuln_class: excessive_data_exposure
-  operation_ids: [api_views.users.debug]
+  vuln_class: sqli
+  operation_ids: [api_views.users.get_by_username]
   methods: [GET]
   verdict: confirmed_fix_verified
   status: approved_pr_opened
