@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     MAX_TOKENS_LARGE: int = 4000
     MAX_TOKENS_JUDGE: int = 1500
     LLM_TIMEOUT_SECONDS: int = 60
+    LLM_MAX_RETRIES: int = 2
     API_TOKEN: str = ""
     EMBEDDING_MODEL: str = "BAAI/bge-small-en-v1.5"
 
