@@ -107,15 +107,9 @@ type Definition = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
 
 
 def _parse_python(source: str, source_id: str) -> ast.Module:
-    if source_id not in {"api_views/users.py", "targets/vampi/api_views/users.py"}:
-        return ast.parse(source, filename=source_id)
+    """Parse without SyntaxWarnings: indexed code is third-party, and its warnings don't matter here."""
     with warnings.catch_warnings():
-        warnings.filterwarnings(
-            "ignore",
-            message=r"^invalid escape sequence '\\\.'$",
-            category=SyntaxWarning,
-            lineno=162,
-        )
+        warnings.simplefilter("ignore", SyntaxWarning)
         return ast.parse(source, filename=source_id)
 
 

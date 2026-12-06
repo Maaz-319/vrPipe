@@ -152,28 +152,16 @@ def test_python_ast_preserves_unicode_line_separators_in_source() -> None:
     assert chunk.metadata["end_line"] == 2
 
 
-@pytest.mark.parametrize(
-    ("source_id", "character", "line", "expected_count"),
-    [
-        ("api_views/users.py", ".", 162, 0),
-        ("targets/vampi/api_views/users.py", ".", 162, 0),
-        ("example/users.py", ".", 162, 1),
-        ("api_views/users.py", ".", 161, 1),
-        ("api_views/users.py", "q", 162, 1),
-    ],
-)
-def test_python_ast_suppresses_only_the_known_vampi_warning(
-    source_id: str, character: str, line: int, expected_count: int
-) -> None:
-    source = "\n" * (line - 1) + f'def sample(): return "\\{character}"'
-    doc = SourceDoc(source_id=source_id, text=source, metadata={})
+def test_python_ast_suppresses_syntax_warnings() -> None:
+    source = 'def sample():\n    return "\\."'
+    doc = SourceDoc(source_id="example/users.py", text=source, metadata={})
 
     with warnings.catch_warnings(record=True) as captured:
         warnings.simplefilter("always", SyntaxWarning)
         [chunk] = PythonAstChunker(EMBEDDING_MODEL).chunk(doc)
 
-    assert chunk.payload == source.lstrip("\n")
-    assert [item.category for item in captured] == [SyntaxWarning] * expected_count
+    assert chunk.payload == source
+    assert captured == []
 
 
 def test_python_ast_preserves_the_opening_token_of_a_multiline_decorator() -> None:
