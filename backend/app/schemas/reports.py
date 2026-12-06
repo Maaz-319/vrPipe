@@ -23,6 +23,7 @@ from app.agent.schemas.domain import (
 from app.agent.schemas.enums import (
     AttemptOutcome,
     Confidence,
+    DecisionAction,
     Severity,
     Stage,
     Status,
@@ -194,7 +195,7 @@ class AttemptDetailResponse(BaseModel):
 
 
 class DecisionRequest(BaseModel):
-    action: Literal["approve", "reject"]
+    action: DecisionAction
     reason: str | None = Field(default=None, min_length=1, max_length=2000)
 
 

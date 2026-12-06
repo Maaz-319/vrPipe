@@ -7,6 +7,7 @@ from app.agent.schemas.enums import (
     AttemptOutcome,
     CodeRole,
     Confidence,
+    DecisionAction,
     EvidenceKind,
     HttpMethod,
     MatchKind,
@@ -156,7 +157,7 @@ class Routing(BaseModel):
 
 
 class HumanDecision(BaseModel):
-    action: Literal["approve", "reject"]
+    action: DecisionAction
     reason: str | None
     decided_at: datetime
 
