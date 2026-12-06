@@ -35,6 +35,9 @@ services:
 
   runner:
     build: ./runner
+    environment:
+      RUNNER_TIMEOUT_SECONDS: ${RUNNER_TIMEOUT_SECONDS:-60}
+      RUNNER_CALIBRATE_TIMEOUT_SECONDS: ${RUNNER_CALIBRATE_TIMEOUT_SECONDS:-120}
     networks: [runner_net, sandbox_net]
     deploy:
       resources:

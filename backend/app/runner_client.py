@@ -17,6 +17,8 @@ from app.agent.schemas.runner import (
 )
 from app.config import settings
 
+RUNNER_RESPONSE_MARGIN_SECONDS = 30
+
 FakeScenario = Literal[
     "accepted", "red_failed", "green_failed", "stable_failed", "error"
 ]
@@ -48,19 +50,29 @@ class RunnerClient:
 
     async def validate(self, spec_yaml: str) -> ValidateResult:
         body = ValidateRequest(yaml=spec_yaml).model_dump()
-        response = await self._post("validate", body, settings.RUNNER_TIMEOUT_SECONDS)
+        response = await self._post(
+            "validate",
+            body,
+            settings.RUNNER_TIMEOUT_SECONDS + RUNNER_RESPONSE_MARGIN_SECONDS,
+        )
         return ValidateResult.model_validate_json(response.content)
 
     async def calibrate(self, spec_yaml: str, runs: int) -> CalibrateResult:
         body = CalibrateRequest(yaml=spec_yaml, runs=runs).model_dump()
         response = await self._post(
-            "calibrate", body, settings.RUNNER_CALIBRATE_TIMEOUT_SECONDS
+            "calibrate",
+            body,
+            settings.RUNNER_CALIBRATE_TIMEOUT_SECONDS + RUNNER_RESPONSE_MARGIN_SECONDS,
         )
         return CalibrateResult.model_validate_json(response.content)
 
     async def run(self, spec_yaml: str, target: RunTarget) -> RunResult:
         body = RunRequest(yaml=spec_yaml, target=target).model_dump()
-        response = await self._post("run", body, settings.RUNNER_TIMEOUT_SECONDS)
+        response = await self._post(
+            "run",
+            body,
+            settings.RUNNER_TIMEOUT_SECONDS + RUNNER_RESPONSE_MARGIN_SECONDS,
+        )
         return RunResult.model_validate_json(response.content)
 
     async def _post(
