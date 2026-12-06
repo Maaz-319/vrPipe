@@ -211,9 +211,10 @@ The `review_all` switch is **not** in `.env`. It's a runtime setting in the `app
 
 | Item | Value |
 |---|---|
-| `MODEL_SMALL` | _tbd_ |
-| `MODEL_LARGE` | _tbd_ |
-| `MODEL_JUDGE` | _tbd_ |
+| `MODEL_SMALL` | `groq/openai/gpt-oss-20b`: valid `ReportFactsOut` and `CvssOut` through function calling, about 1-2 s per call (2026-12-06) |
+| `MODEL_LARGE` | `groq/openai/gpt-oss-120b`: larger model for tool calling and YAML, ≥32k context, valid `ReportFactsOut` and `CvssOut` (2026-12-06) |
+| `MODEL_JUDGE` | `gemini/gemini-3-flash-preview`: Google family, so different from the OpenAI-family `large`. Valid on both schemas. `groq/qwen/qwen3.8-27b` was the first pick but its Groq account is restricted (2026-12-06) |
+| Cloudflare Clef via OmniRoute | No (no model ID contains `clef`, 2026-12-06) |
 | VAmPI fork commit | `f16052dce83f05847133ec98f01c5193a41de7d8` (same as upstream HEAD on 2026-12-01) |
 | ExploitSpec SHA256 (linux_amd64) | _tbd_ (copied from `SHA256SUMS`) |
 

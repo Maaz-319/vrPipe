@@ -630,10 +630,12 @@ verdict
 
 ### 8.1 One helper for structured output (`agent/llm.py`)
 ```python
-async def structured(tier: Tier, schema: type[T], *, system: str, user: str, node: str) -> T:
+async def structured(tier: Tier, schema: type[T], *, system: str, user: str, node: str) -> StructuredResult[T]:
     model = get_model(tier).with_structured_output(schema, method="function_calling", include_raw=True)
     # up to 2 retries: on a parse or validation error, append the error text and ask again
     # after that: raise StructuredOutputError(node, schema.__name__, last_error) → node fails
+    # returns StructuredResult(value=parsed, model=answering model from response_metadata,
+    #   tokens_in, tokens_out, latency_ms summed over all attempts, for the llm_call event)
 ```
 - `temperature=0` for every tier. `max_tokens` per tier is set in `.env`.
 - Transport retries (429, 5xx, timeouts) happen **below** this in the client (`max_retries`, backoff). Schema retries happen here. The two never multiply beyond 2 × client retries.
