@@ -57,7 +57,10 @@ class FastEmbedEmbeddings(NamedEmbeddings):
                         f"Embedding model {self.model_name!r} has {dimensions} dimensions, "
                         f"expected {EMBEDDING_DIMENSIONS}"
                     )
-                self._model = TextEmbedding(model_name=self.model_name)
+                self._model = TextEmbedding(
+                    model_name=self.model_name,
+                    cache_dir=settings.FASTEMBED_CACHE_DIR,
+                )
             return self._model
 
     @staticmethod

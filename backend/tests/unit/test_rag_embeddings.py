@@ -38,7 +38,9 @@ async def test_embeddings_use_configured_model_and_offload_inference() -> None:
         )
 
         model.get_embedding_size.assert_called_once_with(settings.EMBEDDING_MODEL)
-        model.assert_called_once_with(model_name=settings.EMBEDDING_MODEL)
+        model.assert_called_once_with(
+            model_name=settings.EMBEDDING_MODEL, cache_dir=settings.FASTEMBED_CACHE_DIR
+        )
 
 
 def test_embeddings_reject_a_model_with_the_wrong_dimension() -> None:

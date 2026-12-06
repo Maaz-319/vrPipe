@@ -24,6 +24,8 @@ services:
       - "127.0.0.1:8000:8000"
     volumes:
       - fastembed_cache:/fastembed_cache
+      - ./knowledge:/knowledge:ro
+      - ./targets/vampi:/targets/vampi:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks: [app_net, runner_net]
