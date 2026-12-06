@@ -292,6 +292,14 @@ class PostgresVectorStore:
                         f"{chunk.chunk_id}: content changed during metadata update; retry ingestion"
                     )
 
+    async def clear(self, collection: str) -> int:
+        """Delete every row of a collection and return how many were removed."""
+        store = self._stores[collection]
+        current = await store.aget(include=[])
+        if current["ids"]:
+            await store.adelete(ids=current["ids"])
+        return len(current["ids"])
+
     async def search(
         self,
         collection: str,
