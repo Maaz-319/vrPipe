@@ -6,7 +6,7 @@ import psycopg
 from psycopg_pool import AsyncConnectionPool
 
 from app.config import settings
-from app.runner_client import RunnerClient
+from app.runner_client import Runner
 from app.schemas.health import HealthResponse, ServiceState
 
 CHECK_TIMEOUT_SECONDS = 3.0
@@ -36,7 +36,7 @@ async def _state(check: Awaitable[bool]) -> ServiceState:
 
 
 async def check_health(
-    pool: AsyncConnectionPool, runner: RunnerClient, http: httpx.AsyncClient
+    pool: AsyncConnectionPool, runner: Runner, http: httpx.AsyncClient
 ) -> HealthResponse:
     """Check Postgres, the runner and OmniRoute concurrently. RAG is stale until indexing lands."""
     db, runner_state, omniroute = await asyncio.gather(

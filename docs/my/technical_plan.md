@@ -287,8 +287,9 @@ NeedsInfoReason   = Literal["no_behavior", "no_reproduction_steps", "ambiguous_e
 CodeRole          = Literal["handler", "model", "helper", "config"]
 RunTarget   = Literal["vulnerable", "secure"]        # defined in agent/schemas/runner.py, re-exported here
 StoppedAt   = Literal["RED", "GREEN", "STABLE"]      # defined in agent/schemas/runner.py, re-exported here
+RunStatus   = Literal["passed", "failed", "error"]   # defined in agent/schemas/runner.py, re-exported here
 ```
-`RunTarget` and `StoppedAt` live in `agent/schemas/runner.py` because that file is copied as-is to `runner/models.py` and can't import backend code. `enums.py` re-exports them, so every import still goes through `enums.py`.
+`RunTarget`, `StoppedAt` and `RunStatus` live in `agent/schemas/runner.py` because that file is copied as-is to `runner/models.py` and can't import backend code. `enums.py` re-exports them, so every import still goes through `enums.py`.
 
 ---
 
@@ -681,7 +682,7 @@ class StepResult(BaseModel):
 class TargetRun(BaseModel):
     target: Literal["vulnerable", "secure"]
     run_no: int
-    status: Literal["passed", "failed", "error"]
+    status: RunStatus                   # Literal["passed", "failed", "error"], in runner.py
     failed_step: int | None
     failed_step_is_oracle: bool | None
     steps: list[StepResult]
@@ -705,7 +706,7 @@ class Exchange(BaseModel):                # one proxied request (§9.1)
     ms: int
 
 class RunResult(BaseModel):
-    status: Literal["passed", "failed", "error"]
+    status: RunStatus                   # Literal["passed", "failed", "error"], in runner.py
     failed_step: int | None; failed_step_is_oracle: bool | None
     steps: list[StepResult]; exchanges: list[Exchange]
     exit_code: int; duration_ms: int

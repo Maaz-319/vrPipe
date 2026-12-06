@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 RunTarget = Literal["vulnerable", "secure"]
 StoppedAt = Literal["RED", "GREEN", "STABLE"]
+RunStatus = Literal["passed", "failed", "error"]
 
 
 class Exchange(BaseModel):
@@ -30,7 +31,7 @@ class StepResult(BaseModel):
 class TargetRun(BaseModel):
     target: RunTarget
     run_no: int
-    status: Literal["passed", "failed", "error"]
+    status: RunStatus
     failed_step: int | None
     failed_step_is_oracle: bool | None
     steps: list[StepResult]
@@ -62,7 +63,7 @@ class CalibrateResult(BaseModel):
 
 
 class RunResult(BaseModel):
-    status: Literal["passed", "failed", "error"]
+    status: RunStatus
     failed_step: int | None
     failed_step_is_oracle: bool | None
     steps: list[StepResult]
