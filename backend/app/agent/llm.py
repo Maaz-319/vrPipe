@@ -1,4 +1,5 @@
 import logging
+import time
 from dataclasses import dataclass
 
 from langchain.chat_models import init_chat_model
@@ -33,8 +34,13 @@ class StructuredOutputError(Exception):
 
 @dataclass(frozen=True)
 class StructuredResult[T: BaseModel]:
+    """The parsed answer, the model that answered, and usage summed over every attempt."""
+
     value: T
     model: str
+    tokens_in: int
+    tokens_out: int
+    latency_ms: int
 
 
 def _tier_settings(tier: Tier) -> tuple[str, int]:
@@ -94,7 +100,8 @@ async def structured[T: BaseModel](
     Raises StructuredOutputError when every attempt fails to parse or validate.
     A provider 400 that rejects the tool-call arguments (Groq validates them
     server-side) counts as a failed schema attempt too.
-    The result carries the model that actually answered (NFR-X2).
+    The result carries the model that actually answered (NFR-X2), plus tokens
+    and latency summed over all attempts for the `llm_call` event.
     """
     configured, _ = _tier_settings(tier)
     runnable = get_model(tier).with_structured_output(
@@ -102,6 +109,8 @@ async def structured[T: BaseModel](
     )
     messages: list[BaseMessage] = [SystemMessage(system), HumanMessage(user)]
     last_error = ""
+    tokens_in = tokens_out = 0
+    started = time.perf_counter()
     for _ in range(SCHEMA_RETRIES + 1):
         try:
             result = await runnable.ainvoke(messages)
@@ -114,11 +123,20 @@ async def structured[T: BaseModel](
         if not isinstance(result, dict):
             raise TypeError("Expected a raw structured-output result")
         raw: BaseMessage = result["raw"]
+        if isinstance(raw, AIMessage) and raw.usage_metadata:
+            tokens_in += raw.usage_metadata["input_tokens"]
+            tokens_out += raw.usage_metadata["output_tokens"]
         parsed = result["parsed"]
         if isinstance(parsed, schema):
             model = raw.response_metadata.get("model_name") or configured
             logger.info("%s answered by %s (%s tier)", node, model, tier)
-            return StructuredResult(value=parsed, model=model)
+            return StructuredResult(
+                value=parsed,
+                model=model,
+                tokens_in=tokens_in,
+                tokens_out=tokens_out,
+                latency_ms=round((time.perf_counter() - started) * 1000),
+            )
         error = result["parsing_error"]
         last_error = str(error) if error is not None else "no tool call in the answer"
         messages.extend(_retry_messages(raw, schema.__name__, last_error))

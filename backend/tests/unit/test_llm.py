@@ -51,6 +51,7 @@ def _answer(args: dict[str, Any], call_id: str) -> AIMessage:
         content="",
         tool_calls=[{"name": "Sample", "args": args, "id": call_id}],
         response_metadata={"model_name": "fake-answering-model"},
+        usage_metadata={"input_tokens": 100, "output_tokens": 10, "total_tokens": 110},
     )
 
 
@@ -84,6 +85,7 @@ async def test_bad_answer_is_retried_with_the_error_text() -> None:
     result = await _ask(model)
 
     assert result.value.count == 2
+    assert (result.tokens_in, result.tokens_out) == (200, 20)
     feedback = model.seen[1][-1]
     assert isinstance(feedback, ToolMessage)
     assert feedback.tool_call_id == "c1"
