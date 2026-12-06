@@ -215,7 +215,7 @@ The `review_all` switch is **not** in `.env`. It's a runtime setting in the `app
 | `MODEL_LARGE` | _tbd_ |
 | `MODEL_JUDGE` | _tbd_ |
 | VAmPI fork commit | `f16052dce83f05847133ec98f01c5193a41de7d8` (same as upstream HEAD on 2026-12-01) |
-| ExploitSpec SHA256 (linux_amd64) | _tbd_ (copied from `SHA256SUMS`) |
+| ExploitSpec SHA256 (linux_amd64) | `a2e852de7b82629751d3251b2d06391ea3924e9908fc11f929a820c6d985ceee` (from `SHA256SUMS`) |
 
 ---
 
