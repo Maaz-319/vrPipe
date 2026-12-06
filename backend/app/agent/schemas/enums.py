@@ -1,8 +1,8 @@
 from typing import Literal
 
-from app.agent.schemas.runner import RunTarget, StoppedAt
+from app.agent.schemas.runner import RunStatus, RunTarget, StoppedAt
 
-__all__ = ["RunTarget", "StoppedAt"]
+__all__ = ["RunStatus", "RunTarget", "StoppedAt"]
 
 VulnClass = Literal[
     "bola",

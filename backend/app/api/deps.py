@@ -8,7 +8,7 @@ from psycopg_pool import AsyncConnectionPool
 
 from app.api.problems import ProblemError
 from app.config import settings
-from app.runner_client import RunnerClient
+from app.runner_client import Runner
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -34,7 +34,7 @@ def get_pool(request: Request) -> AsyncConnectionPool:
     return request.app.state.pool
 
 
-def get_runner(request: Request) -> RunnerClient:
+def get_runner(request: Request) -> Runner:
     return request.app.state.runner
 
 

@@ -2,6 +2,7 @@ from typing import Literal, Protocol
 
 import httpx
 
+from app.agent.schemas.enums import RunStatus, RunTarget, StoppedAt
 from app.agent.schemas.runner import (
     CalibrateRequest,
     CalibrateResult,
@@ -9,9 +10,7 @@ from app.agent.schemas.runner import (
     Prechecks,
     RunRequest,
     RunResult,
-    RunTarget,
     StepResult,
-    StoppedAt,
     TargetRun,
     ValidateRequest,
     ValidateResult,
@@ -21,7 +20,6 @@ from app.config import settings
 FakeScenario = Literal[
     "accepted", "red_failed", "green_failed", "stable_failed", "error"
 ]
-RunStatus = Literal["passed", "failed", "error"]
 
 
 class Runner(Protocol):
@@ -75,14 +73,12 @@ class RunnerClient:
         return response
 
 
-_FAKE_OUTCOMES: dict[
-    FakeScenario, tuple[int, StoppedAt | None, RunStatus, list[RunStatus]]
-] = {
-    "accepted": (0, None, "failed", ["passed", "passed", "passed"]),
-    "red_failed": (1, "RED", "passed", []),
-    "green_failed": (1, "GREEN", "failed", ["failed"]),
-    "stable_failed": (1, "STABLE", "failed", ["passed", "failed"]),
-    "error": (2, "RED", "error", []),
+_FAKE_OUTCOMES: dict[FakeScenario, tuple[int, StoppedAt | None, RunStatus]] = {
+    "accepted": (0, None, "failed"),
+    "red_failed": (1, "RED", "passed"),
+    "green_failed": (1, "GREEN", "failed"),
+    "stable_failed": (1, "STABLE", "failed"),
+    "error": (2, "RED", "error"),
 }
 
 _EXIT_CODES: dict[RunStatus, int] = {"passed": 0, "failed": 1, "error": 2}
@@ -104,8 +100,14 @@ class FakeRunner:
         return ValidateResult(ok=True, errors=[], prechecks=prechecks)
 
     async def calibrate(self, spec_yaml: str, runs: int) -> CalibrateResult:
-        """Return the chosen scenario. An accepted result always holds three secure runs."""
-        exit_code, stopped_at, baseline, candidates = _FAKE_OUTCOMES[self._scenario]
+        """Return the chosen scenario with `runs` secure runs where the scenario reaches them.
+
+        `stable_failed` fails on the last secure run. With `runs=1` that run is GREEN, so it stops at GREEN.
+        """
+        exit_code, stopped_at, baseline = _FAKE_OUTCOMES[self._scenario]
+        candidates = _secure_statuses(self._scenario, runs)
+        if self._scenario == "stable_failed" and runs == 1:
+            stopped_at = "GREEN"
         outcomes: list[tuple[RunTarget, RunStatus]] = [("vulnerable", baseline)]
         outcomes.extend(("secure", status) for status in candidates)
         target_runs: list[TargetRun] = []
@@ -141,6 +143,18 @@ class FakeRunner:
             exit_code=_EXIT_CODES[status],
             duration_ms=100,
         )
+
+
+def _secure_statuses(scenario: FakeScenario, runs: int) -> list[RunStatus]:
+    statuses: list[RunStatus] = []
+    if scenario == "accepted":
+        statuses.extend("passed" for _ in range(runs))
+    elif scenario == "green_failed":
+        statuses.append("failed")
+    elif scenario == "stable_failed":
+        statuses.extend("passed" for _ in range(runs - 1))
+        statuses.append("failed")
+    return statuses
 
 
 def _fake_run(
