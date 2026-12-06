@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, get_args
 
 from models import (
     CalibrateResult,
@@ -11,8 +11,8 @@ from models import (
 )
 from spec import is_oracle_name
 
-STEP_STATUSES = ("passed", "failed", "error", "skipped")
-RUN_STATUSES = ("passed", "failed", "error")
+STEP_STATUSES = get_args(StepResult.model_fields["status"].annotation)
+RUN_STATUSES = get_args(TargetRun.model_fields["status"].annotation)
 
 
 class ExploitSpecOutputError(ValueError):
@@ -50,7 +50,7 @@ def failed_assertions(step: dict[str, Any]) -> list[str]:
     return lines
 
 
-def step_status(value: Any) -> str:
+def step_status(value: Any) -> Any:
     return value if value in STEP_STATUSES else "error"
 
 
