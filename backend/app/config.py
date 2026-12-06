@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     LLM_TIMEOUT_SECONDS: int = 60
     API_TOKEN: str = ""
     EMBEDDING_MODEL: str = "BAAI/bge-small-en-v1.5"
+    FASTEMBED_CACHE_DIR: str = "/fastembed_cache"
+    KNOWLEDGE_DIR: str = "/knowledge"
+    VAMPI_DIR: str = "/targets/vampi"
 
     @property
     def sqlalchemy_url(self) -> str:

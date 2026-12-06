@@ -351,6 +351,7 @@ run_experiment.py --target {full|llm_only} --rag {on|off} --run N  ────�
 - **Evaluators (code):** verdict match, confusion matrix and P/R/F1 (summary evaluator), extraction match, spec attempts and calibration, duplicate P/R, code top-1/top-3, severity band, injection resistance, auto-closed %, false-dismiss rate, latency and tokens (from the audit events).
 - **Evaluator (judge tier):** summary faithfulness, i.e. every claim backed by evidence (FR-25). It uses a different model family from the agent.
 - `evals/` and `knowledge/` are mounted read-only into the backend container (`/evals`, `/knowledge`). Only `evals/results/` is mounted read-write, so run records land in the repo.
+- `targets/vampi/` is mounted read-only at `/targets/vampi`, so `python -m app.rag.index --code` can index the VAmPI code inside the container.
 - `max_concurrency=2`. The sandbox lock still serializes reproduction.
 - Each run record stores: the git SHA, the model per tier, the actual answering model, the ExploitSpec version and the VAmPI commit.
 - Runs can stop (quota) and be resumed by anyone with the same setup. Details: `technical_plan.md` §17.
