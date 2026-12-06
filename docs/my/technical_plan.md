@@ -791,7 +791,7 @@ Measured with ExploitSpec v0.2.0 (linux_amd64) and the VAmPI submodule at `f1605
 - A reset counts only when it returns 200. Retry it before running any spec.
 
 **Network**
-- From inside the runner (skeleton from #2), `vampi-vuln` and `vampi-secure` answer 200 and `https://example.com` fails at name resolution.
+- From inside the runner (the #6 image), `vampi-vuln` and `vampi-secure` answer 200 and `https://example.com` fails to connect (`ConnectError`).
 
 ---
 
