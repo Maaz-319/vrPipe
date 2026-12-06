@@ -15,9 +15,9 @@ An unpredictable record identifier does not replace that check.
 
 1. Register and sign in as two separate ShopAPI customers, a victim and an attacker.
 2. As the victim, create an order and record the returned order identifier.
-3. As the attacker, request the victim's order by identifier using the attacker's own sign-in token.
-4. Confirm the secure outcome: the API denies access with the generic not-found response and does not return order fields.
-5. Confirm the owner outcome: the victim can still read their own order.
+3. As the victim, read the order to confirm the owner has access.
+4. As the attacker, request the victim's order by identifier using the attacker's own sign-in token.
+5. Confirm the secure outcome: the API denies access with the generic not-found response and does not return order fields.
 
 ## Oracle pattern
 
