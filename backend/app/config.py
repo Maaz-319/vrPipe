@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     RUNNER_TIMEOUT_SECONDS: int = 60
     RUNNER_CALIBRATE_TIMEOUT_SECONDS: int = 120
     REPORT_TIMEOUT_SECONDS: int = 1200
+    RAG_ENABLED: bool = True
     MAX_VALIDATE_CALLS: int = 6
     MAX_AGENT_MODEL_CALLS: int = 20
     MAX_TOKENS_SMALL: int = 1500
