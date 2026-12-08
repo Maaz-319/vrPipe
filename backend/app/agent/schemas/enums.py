@@ -48,6 +48,9 @@ Stage = Literal[
     "integrate",
     "done",
 ]
+TERMINAL_STATUSES: frozenset[Status] = frozenset(
+    {"approved_pr_opened", "approved_closed", "rejected", "auto_closed", "failed"}
+)
 HttpMethod = Literal["GET", "POST", "PUT", "PATCH", "DELETE"]
 Tier = Literal["small", "large", "judge"]
 ReportSource = Literal["app", "seed", "eval"]
