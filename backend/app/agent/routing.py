@@ -1,7 +1,11 @@
 from typing import Literal
 
+from langchain_core.runnables import RunnableConfig
+
 from app.agent.schemas.enums import CONFIRMED_VERDICTS
 from app.agent.state import VrState
+
+EVAL_MODE_KEY = "eval_mode"
 
 
 class MissingStateError(KeyError):
@@ -40,9 +44,11 @@ def route_after_reproduction(
 
 
 def route_after_review_routing(
-    state: VrState,
-) -> Literal["human_review", "auto_close"]:
-    """Confirmed verdicts, or every verdict when review_all is on, go to a human."""
+    state: VrState, config: RunnableConfig
+) -> Literal["human_review", "auto_close", "__end__"]:
+    """Eval runs stop here. Otherwise confirmed verdicts, or every verdict when review_all is on, go to a human."""
+    if config.get("configurable", {}).get(EVAL_MODE_KEY):
+        return "__end__"
     verdict = state.get("verdict")
     routing = state.get("routing")
     if verdict is None or routing is None:
