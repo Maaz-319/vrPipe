@@ -401,6 +401,43 @@ RED_FIX_VERIFIED = _calibrate(
         (
             _state(
                 _screening(),
+                repro=_repro("red", fixed=False),
+                attempts=[
+                    _attempt(
+                        _calibrate(
+                            [
+                                _run(
+                                    "vulnerable",
+                                    "failed",
+                                    _step(
+                                        "oracle: attacker cannot read victim",
+                                        "failed",
+                                        assertions=["status: expected 404, got 200"],
+                                    ),
+                                    failed_step=0,
+                                ),
+                                _run(
+                                    "secure",
+                                    "failed",
+                                    _step(
+                                        "oracle: attacker cannot read victim",
+                                        "failed",
+                                        assertions=["status: expected 404, got 500"],
+                                    ),
+                                    failed_step=0,
+                                ),
+                            ]
+                        )
+                    )
+                ],
+            ),
+            "confirmed_not_fixed",
+            "V8.7",
+            "high",
+        ),
+        (
+            _state(
+                _screening(),
                 repro=_repro("not_vulnerable"),
                 attempts=[_attempt(_calibrate([_run("vulnerable", "passed")]))],
             ),
@@ -441,3 +478,38 @@ def test_precedence_and_confidence(
     assert result.reason
     if value != "inconclusive":
         assert result.evidence_refs
+
+
+COVERED = CoveredMatch(
+    spec_id="VR-0001", report_id="VR-0001", run_ref="run-1", covered=True
+)
+DUPLICATE = DuplicateMatch(
+    report_id="VR-0002", score=0.99, match_kind="exact", confirmed=True, reason="same"
+)
+
+
+@pytest.mark.parametrize(
+    ("state", "rule_id"),
+    [
+        (
+            _state(
+                _screening("out_of_scope", out_of_scope_reason="not_http_api"),
+                covered=[COVERED],
+                duplicates=[DUPLICATE],
+            ),
+            "V8.1",
+        ),
+        (_state(_screening(), covered=[COVERED], duplicates=[DUPLICATE]), "V8.4"),
+        (
+            _state(
+                _screening(),
+                duplicates=[DUPLICATE],
+                repro=_repro("red", fixed=True),
+                attempts=[_attempt(RED_FIX_VERIFIED)],
+            ),
+            "V8.5",
+        ),
+    ],
+)
+def test_earlier_row_wins_when_several_match(state: VrState, rule_id: str) -> None:
+    assert decide(state).rule_id == rule_id

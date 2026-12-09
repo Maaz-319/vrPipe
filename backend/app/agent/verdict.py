@@ -1,11 +1,8 @@
+from app.agent.routing import MissingStateError
 from app.agent.schemas.domain import Screening, SpecAttempt, VerdictResult
 from app.agent.schemas.enums import Confidence
 from app.agent.schemas.runner import StepResult, TargetRun
 from app.agent.state import VrState
-
-
-class MissingVerdictInput(KeyError):
-    """The verdict node ran before the node that writes its input."""
 
 
 def decide(state: VrState) -> VerdictResult:
@@ -17,7 +14,7 @@ def decide(state: VrState) -> VerdictResult:
     """
     screening = state.get("screening")
     if screening is None:
-        raise MissingVerdictInput("screening")
+        raise MissingStateError("screening")
 
     from_screening = _from_screening(screening)
     if from_screening is not None:
@@ -58,7 +55,7 @@ def decide(state: VrState) -> VerdictResult:
 
     repro = state.get("repro")
     if repro is None:
-        raise MissingVerdictInput("repro")
+        raise MissingStateError("repro")
 
     if repro.outcome == "red":
         attempt = _final_attempt(state)
@@ -146,9 +143,11 @@ def _not_fixed(attempt: SpecAttempt | None) -> VerdictResult:
     same_assertions = bool(
         baseline
         and candidate
+        and baseline[0].failed_step_is_oracle
         and candidate[0].failed_step_is_oracle
+        and baseline[0].failed_step == candidate[0].failed_step
         and baseline[1].failed_assertions
-        and baseline[1].failed_assertions == candidate[1].failed_assertions
+        and _without_actual(baseline[1]) == _without_actual(candidate[1])
     )
     confidence: Confidence = "high" if same_assertions else "medium"
     oracle = candidate[1].name if candidate else None
@@ -220,6 +219,10 @@ def _failed_step(
     if run.failed_step >= len(run.steps):
         return None
     return run, run.steps[run.failed_step]
+
+
+def _without_actual(step: StepResult) -> list[str]:
+    return [line.partition(", got ")[0] for line in step.failed_assertions]
 
 
 def _oracle_step(attempt: SpecAttempt | None, target: str) -> str | None:

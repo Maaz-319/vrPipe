@@ -5,7 +5,7 @@ from app.agent.state import VrState
 
 
 class MissingStateError(KeyError):
-    """A routing function ran before the node that writes its input."""
+    """A routing function or the verdict rules ran before the node that writes their input."""
 
 
 def route_after_screening(state: VrState) -> Literal["dup_check", "decide_verdict"]:
