@@ -4,6 +4,7 @@ from typing import Annotated
 import httpx
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from langgraph.graph.state import CompiledStateGraph
 from psycopg_pool import AsyncConnectionPool
 
 from app.api.problems import ProblemError
@@ -50,3 +51,7 @@ def get_jobs(request: Request) -> JobRunner:
 
 def get_events(request: Request) -> EventBus:
     return request.app.state.events
+
+
+def get_graph(request: Request) -> CompiledStateGraph:
+    return request.app.state.jobs.graph

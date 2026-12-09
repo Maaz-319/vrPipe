@@ -1,3 +1,4 @@
+import socket
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import LiteralString
@@ -6,14 +7,29 @@ import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.config import settings
 
 TEST_DB = "vrpipe_test"
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
+HOST_LOOPBACK = "127.0.0.1"
+
+
+def _reachable_database_url(url: str) -> str:
+    """The URL, with its host swapped for the loopback when the Compose host name doesn't resolve (tests run on the host)."""
+    parsed = make_url(url)
+    try:
+        socket.getaddrinfo(parsed.host or HOST_LOOPBACK, parsed.port)
+    except socket.gaierror:
+        return parsed.set(host=HOST_LOOPBACK).render_as_string(hide_password=False)
+    return url
+
+
+settings.DATABASE_URL = _reachable_database_url(settings.DATABASE_URL)
 
 
 def _admin_dsn() -> str:
@@ -65,3 +81,23 @@ async def session() -> AsyncIterator[AsyncSession]:
         yield session
         await session.rollback()
     await engine.dispose()
+
+
+@pytest.fixture
+async def session_maker() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    url = make_url(_test_dsn()).set(drivername="postgresql+psycopg")
+    engine = create_async_engine(url)
+    yield async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    await engine.dispose()
+
+
+@pytest.fixture
+async def saver() -> AsyncIterator[AsyncPostgresSaver]:
+    """A checkpointer on the test database. Afterwards it drops its tables and every committed report."""
+    async with AsyncPostgresSaver.from_conn_string(_test_dsn()) as saver:
+        await saver.setup()
+        yield saver
+    run_sql("DELETE FROM reports")
+    run_sql(
+        "DROP TABLE checkpoints, checkpoint_blobs, checkpoint_writes, checkpoint_migrations"
+    )

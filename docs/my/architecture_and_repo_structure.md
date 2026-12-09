@@ -277,7 +277,7 @@ App tables use SQLModel with Alembic migrations. LangGraph and langchain-postgre
 | `spec_attempts` | `id`, `report_id`, `attempt_no`, `yaml`, `prechecks` (JSONB), `claim_check` (JSONB), `calibrate_result` (JSONB), `exchanges` (JSONB, captured request/response bodies per FR-18), `outcome`, `exit_code`, `duration_ms`, `created_at` |
 | `audit_events` | `id`, `report_id`, `ts`, `kind`, `node`, `payload` (JSONB), `model`, `tokens_in`, `tokens_out` |
 | `saved_specs` | `id` (spec id, e.g. `SEED-001`), `report_id`, `vuln_class`, `operation_ids` (text[]), `methods` (text[]), `yaml`, `approved_at`, `pr_url` |
-| `app_settings` | `key`, `value` (JSONB). Row `review_all = false`. |
+| `app_settings` | `key`, `value` (JSONB), `updated_at`. Row `review_all = false`. |
 
 The `reports` columns are a **read model** for the UI (fast dashboard queries). The graph state in the checkpointer stays the source of truth while a report is running. Nodes update `reports` as they finish.
 

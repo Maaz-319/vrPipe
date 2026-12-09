@@ -12,6 +12,7 @@ from app.schemas.problems import (
     Problem,
     ProblemCode,
 )
+from app.services.errors import ServiceError
 
 logger = logging.getLogger(__name__)
 
@@ -35,10 +36,16 @@ PROBLEM_TITLE: dict[ProblemCode, str] = {
     "internal_error": "Internal error",
 }
 
-PROBLEM_RESPONSES: dict[int | str, dict[str, Any]] = {
-    status: {"model": Problem, "content": {PROBLEM_MEDIA_TYPE: {}}}
-    for status in (401, 404, 422)
-}
+
+def problem_responses(*statuses: int) -> dict[int | str, dict[str, Any]]:
+    """OpenAPI `responses` entries documenting problem+json bodies for these statuses."""
+    return {
+        status: {"model": Problem, "content": {PROBLEM_MEDIA_TYPE: {}}}
+        for status in statuses
+    }
+
+
+PROBLEM_RESPONSES = problem_responses(401, 404, 422)
 
 
 class ProblemError(Exception):
@@ -95,6 +102,11 @@ async def _handle_problem(_: Request, exc: Exception) -> JSONResponse:
     return problem_response(exc.code, exc.detail, exc.report_id, exc.headers)
 
 
+async def _handle_service(_: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, ServiceError)
+    return problem_response(exc.code, exc.detail, exc.report_id)
+
+
 async def _handle_validation(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, RequestValidationError)
     return problem_response("validation_error", _format_validation_errors(exc))
@@ -122,6 +134,7 @@ async def _handle_unexpected(_: Request, exc: Exception) -> JSONResponse:
 def register_problem_handlers(app: FastAPI) -> None:
     """Make every error response application/problem+json."""
     app.add_exception_handler(ProblemError, _handle_problem)
+    app.add_exception_handler(ServiceError, _handle_service)
     app.add_exception_handler(RequestValidationError, _handle_validation)
     app.add_exception_handler(StarletteHTTPException, _handle_http)
     app.add_exception_handler(Exception, _handle_unexpected)

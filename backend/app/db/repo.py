@@ -1,19 +1,36 @@
 from datetime import UTC, datetime
 from typing import Any
 
+from pydantic import TypeAdapter
 from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import col, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from app.agent.schemas.enums import ReportSort, Severity, Status, Verdict
+from app.agent.schemas.enums import (
+    ReportSort,
+    ReportSource,
+    Severity,
+    Status,
+    Verdict,
+)
 from app.db.models import AppSetting, AuditEvent, Report, SavedSpec, SpecAttemptRow
+
+REPORT_ID_SEQ = "report_id_seq"
+_STATUS_COUNTS = TypeAdapter(dict[Status, int])
+_VERDICT_COUNTS = TypeAdapter(dict[Verdict, int])
 
 
 async def create_report(session: AsyncSession, report: Report) -> Report:
     session.add(report)
     await session.flush()
     return report
+
+
+async def next_report_id(session: AsyncSession) -> str:
+    """The next `VR-0001` style ID from the `report_id_seq` sequence."""
+    result = await session.exec(select(func.nextval(REPORT_ID_SEQ)))
+    return f"VR-{result.one():04d}"
 
 
 async def get_report(session: AsyncSession, report_id: str) -> Report | None:
@@ -23,6 +40,7 @@ async def get_report(session: AsyncSession, report_id: str) -> Report | None:
 async def list_reports(
     session: AsyncSession,
     *,
+    source: ReportSource | None = None,
     status: Status | None = None,
     verdict: Verdict | None = None,
     severity: Severity | None = None,
@@ -33,6 +51,8 @@ async def list_reports(
 ) -> tuple[list[Report], int]:
     """Filter, sort and page reports. Returns the page and the filtered total."""
     filters = []
+    if source is not None:
+        filters.append(col(Report.source) == source)
     if status is not None:
         filters.append(col(Report.status) == status)
     if verdict is not None:
@@ -48,6 +68,26 @@ async def list_reports(
         select(Report).where(*filters).order_by(order).limit(limit).offset(offset)
     )
     return list(rows.all()), total.one()
+
+
+async def count_reports(
+    session: AsyncSession, source: ReportSource
+) -> tuple[dict[Status, int], dict[Verdict, int]]:
+    """Report counts of one source, by status and by verdict (reports without a verdict are left out)."""
+    by_status = await session.exec(
+        select(Report.status, func.count())
+        .where(Report.source == source)
+        .group_by(col(Report.status))
+    )
+    by_verdict = await session.exec(
+        select(Report.verdict, func.count())
+        .where(Report.source == source, col(Report.verdict).is_not(None))
+        .group_by(col(Report.verdict))
+    )
+    return (
+        _STATUS_COUNTS.validate_python(dict(by_status.all())),
+        _VERDICT_COUNTS.validate_python(dict(by_verdict.all())),
+    )
 
 
 async def list_report_ids_by_status(session: AsyncSession, status: Status) -> list[str]:
@@ -137,6 +177,18 @@ async def list_audit_events(
     return list(rows.all())
 
 
+async def latest_audit_event(
+    session: AsyncSession, report_id: str, kind: str
+) -> AuditEvent | None:
+    rows = await session.exec(
+        select(AuditEvent)
+        .where(AuditEvent.report_id == report_id, AuditEvent.kind == kind)
+        .order_by(col(AuditEvent.id).desc())
+        .limit(1)
+    )
+    return rows.first()
+
+
 async def create_saved_spec(session: AsyncSession, spec: SavedSpec) -> SavedSpec:
     session.add(spec)
     await session.flush()
@@ -158,9 +210,16 @@ async def get_setting(session: AsyncSession, key: str) -> Any:
     return None if setting is None else setting.value
 
 
+async def get_setting_row(session: AsyncSession, key: str) -> AppSetting | None:
+    return await session.get(AppSetting, key, populate_existing=True)
+
+
 async def set_setting(session: AsyncSession, key: str, value: Any) -> None:
+    """Insert or overwrite a setting and bump its `updated_at`."""
     stmt = insert(AppSetting).values(key=key, value=value)
     await session.exec(
-        stmt.on_conflict_do_update(index_elements=["key"], set_={"value": value})
+        stmt.on_conflict_do_update(
+            index_elements=["key"], set_={"value": value, "updated_at": func.now()}
+        )
     )
     await session.flush()

@@ -160,3 +160,4 @@ class AppSetting(SQLModel, table=True):
 
     key: str = Field(primary_key=True, sa_type=String)
     value: Any = Field(sa_column=Column(JSONB, nullable=False))
+    updated_at: datetime | None = _created_at()

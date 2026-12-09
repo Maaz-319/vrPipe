@@ -1,13 +1,11 @@
 import asyncio
 from collections import Counter
-from collections.abc import AsyncIterator
 
 import pytest
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
-from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.agent.graph import build_graph
@@ -20,30 +18,10 @@ from app.db.models import Report
 from app.schemas.events import ReportEvent
 from app.services.events import EventBus
 from app.services.jobs import JobRunner
-from tests.integration.conftest import _test_dsn, run_sql
 
 pytestmark = pytest.mark.integration
 
 STAGE_KINDS = ("stage_started", "stage_finished")
-
-
-@pytest.fixture
-async def session_maker() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
-    url = make_url(_test_dsn()).set(drivername="postgresql+psycopg")
-    engine = create_async_engine(url)
-    yield async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-    await engine.dispose()
-
-
-@pytest.fixture
-async def saver() -> AsyncIterator[AsyncPostgresSaver]:
-    async with AsyncPostgresSaver.from_conn_string(_test_dsn()) as saver:
-        await saver.setup()
-        yield saver
-    run_sql("DELETE FROM reports WHERE id LIKE 'VR-70%'")
-    run_sql(
-        "DROP TABLE checkpoints, checkpoint_blobs, checkpoint_writes, checkpoint_migrations"
-    )
 
 
 class SlowGraph:
