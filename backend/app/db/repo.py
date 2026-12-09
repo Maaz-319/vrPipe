@@ -50,6 +50,15 @@ async def list_reports(
     return list(rows.all()), total.one()
 
 
+async def list_report_ids_by_status(session: AsyncSession, status: Status) -> list[str]:
+    rows = await session.exec(
+        select(Report.id)
+        .where(Report.status == status)
+        .order_by(col(Report.created_at))
+    )
+    return list(rows.all())
+
+
 async def update_report(
     session: AsyncSession, report_id: str, values: dict[str, Any]
 ) -> Report | None:
@@ -73,6 +82,18 @@ async def add_spec_attempt(
     session.add(attempt)
     await session.flush()
     return attempt
+
+
+async def upsert_spec_attempt(session: AsyncSession, values: dict[str, Any]) -> None:
+    """Insert an attempt, or overwrite it when (report_id, attempt_no) already exists (a node re-run on resume)."""
+    stmt = insert(SpecAttemptRow).values(**values)
+    updates = {k: v for k, v in values.items() if k not in ("report_id", "attempt_no")}
+    await session.exec(
+        stmt.on_conflict_do_update(
+            constraint="uq_spec_attempts_report_attempt", set_=updates
+        )
+    )
+    await session.flush()
 
 
 async def get_spec_attempt(

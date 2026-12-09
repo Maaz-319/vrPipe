@@ -1,0 +1,159 @@
+import asyncio
+import logging
+from dataclasses import dataclass, field
+from typing import Any
+
+from langchain_core.runnables import RunnableConfig
+from langgraph.graph.state import CompiledStateGraph
+from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from app.agent.schemas.enums import Status
+from app.agent.state import VrState
+from app.config import settings
+from app.db import repo
+from app.services import reports
+from app.services.events import EventBus
+
+logger = logging.getLogger(__name__)
+
+JOB_NODE = "job"
+INTERRUPT_KEY = "__interrupt__"
+
+
+@dataclass
+class _RunState:
+    """Per-run bookkeeping. A node's status change waits for its update, so it lands after stage_finished."""
+
+    current_node: str = JOB_NODE
+    pending_status: dict[str, Status] = field(default_factory=dict)
+
+
+class JobRunner:
+    """Runs reports through the graph as background tasks (architecture §3.2). Thread ID = report ID."""
+
+    def __init__(
+        self,
+        graph: CompiledStateGraph,
+        events: EventBus,
+        session_maker: async_sessionmaker[AsyncSession],
+    ) -> None:
+        self.graph = graph
+        self.events = events
+        self.session_maker = session_maker
+        self.semaphore = asyncio.Semaphore(settings.MAX_CONCURRENT_REPORTS)
+        self.sandbox_lock = asyncio.Lock()
+        self.tasks: dict[str, asyncio.Task[None]] = {}
+
+    async def submit(self, report_id: str) -> None:
+        """Start a new report: set `processing` and run the graph from START."""
+        async with self.session_maker() as session:
+            report = await repo.get_report(session, report_id)
+            if report is None:
+                raise ValueError(f"report {report_id} not found")
+            graph_input: VrState = {
+                "report_id": report.id,
+                "source": report.source,
+                "report_md": report.original_md,
+                "rag_enabled": settings.RAG_ENABLED,
+            }
+            await reports.set_status(session, self.events, report_id, "processing")
+        self._start(report_id, graph_input)
+
+    def resume(self, report_id: str) -> None:
+        """Continue a report from its last checkpoint. The caller makes sure its status is `processing`."""
+        self._start(report_id, None)
+
+    async def recover(self) -> None:
+        """Resume every report that was still `processing` when the backend stopped."""
+        async with self.session_maker() as session:
+            report_ids = await repo.list_report_ids_by_status(session, "processing")
+        for report_id in report_ids:
+            logger.info("resuming %s", report_id)
+            self.resume(report_id)
+
+    async def shutdown(self) -> None:
+        """Cancel running reports without failing them, so recovery resumes them."""
+        tasks = list(self.tasks.values())
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    def _start(self, report_id: str, graph_input: VrState | None) -> None:
+        if report_id in self.tasks:
+            raise RuntimeError(f"report {report_id} is already running")
+        task = asyncio.create_task(self._run(report_id, graph_input))
+        self.tasks[report_id] = task
+        task.add_done_callback(lambda _: self.tasks.pop(report_id, None))
+
+    async def _run(self, report_id: str, graph_input: VrState | None) -> None:
+        config: RunnableConfig = {"configurable": {"thread_id": report_id}}
+        run = _RunState()
+        deadline = asyncio.timeout(settings.REPORT_TIMEOUT_SECONDS)
+        async with self.semaphore:
+            try:
+                async with deadline:
+                    async for mode, chunk in self.graph.astream(
+                        graph_input, config, stream_mode=["updates", "custom"]
+                    ):
+                        if not isinstance(chunk, dict):
+                            raise TypeError(f"unexpected {mode} chunk: {chunk!r}")
+                        if mode == "custom":
+                            await self._on_custom(report_id, run, chunk)
+                        else:
+                            await self._on_updates(report_id, run, chunk)
+            except TimeoutError as exc:
+                message = "timeout" if deadline.expired() else f"TimeoutError: {exc}"
+                logger.warning("report %s failed: %s", report_id, message)
+                await self._fail(report_id, run.current_node, message)
+            except Exception as exc:
+                logger.exception("report %s failed", report_id)
+                await self._fail(
+                    report_id, run.current_node, f"{type(exc).__name__}: {exc}"
+                )
+
+    async def _on_custom(
+        self, report_id: str, run: _RunState, chunk: dict[str, Any]
+    ) -> None:
+        kind, node, payload = chunk["kind"], chunk["node"], chunk["payload"]
+        run.current_node = node
+        if kind == "status_changed":
+            run.pending_status[node] = payload["to"]
+            return
+        async with self.session_maker() as session:
+            if kind == "stage_started":
+                await reports.set_stage(session, report_id, payload["stage"])
+            await self.events.record(session, report_id, kind, node, payload)
+
+    async def _on_updates(
+        self, report_id: str, run: _RunState, chunk: dict[str, Any]
+    ) -> None:
+        async with self.session_maker() as session:
+            if INTERRUPT_KEY in chunk:
+                await reports.set_status(
+                    session, self.events, report_id, "awaiting_review"
+                )
+                return
+            for update in chunk.values():
+                if update:
+                    await reports.apply_node_update(session, report_id, update)
+            await session.commit()
+            for node in chunk:
+                to = run.pending_status.pop(node, None)
+                if to is not None:
+                    await reports.set_status(
+                        session, self.events, report_id, to, node=node
+                    )
+
+    async def _fail(self, report_id: str, node: str, message: str) -> None:
+        async with self.session_maker() as session:
+            await self.events.record(
+                session,
+                report_id,
+                "error",
+                node,
+                {"node": node, "message": message, "retryable": True},
+            )
+            await reports.set_status(
+                session, self.events, report_id, "failed", node=node, error=message
+            )

@@ -5,27 +5,52 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from psycopg import AsyncConnection
+from psycopg.rows import DictRow, dict_row
 from psycopg_pool import AsyncConnectionPool
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.agent.graph import build_graph
 from app.api import eval as eval_api
 from app.api import health, reports
 from app.api import settings as settings_api
 from app.api.deps import require_token
 from app.api.problems import register_problem_handlers
 from app.config import settings
+from app.db.session import SessionMaker
 from app.rag.runtime import build_store, rag_collections
 from app.runner_client import RunnerClient
+from app.services.events import EventBus
 from app.services.health import RagModelCheck, rag_model_state
+from app.services.jobs import JobRunner
 
 logger = logging.getLogger(__name__)
 
 DB_OPEN_TIMEOUT_SECONDS = 10
+CHECKPOINT_POOL_SIZE = 4
+
+
+async def open_checkpointer() -> tuple[
+    AsyncConnectionPool[AsyncConnection[DictRow]], AsyncPostgresSaver
+]:
+    """Open the LangGraph checkpointer on its own pool and create its tables."""
+    pool = AsyncConnectionPool(
+        settings.DATABASE_URL,
+        open=False,
+        max_size=CHECKPOINT_POOL_SIZE,
+        connection_class=AsyncConnection[DictRow],
+        kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+    )
+    await pool.open(wait=True, timeout=DB_OPEN_TIMEOUT_SECONDS)
+    saver = AsyncPostgresSaver(pool)
+    await saver.setup()
+    return pool, saver
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Open the DB pool (fail fast if Postgres is unreachable), the RAG store and the HTTP client."""
+    """Open the DB pool (fail fast if Postgres is unreachable), the RAG store, the HTTP client and the job runner."""
     if not settings.API_TOKEN:
         logger.warning("API_TOKEN is empty: every protected endpoint will return 401")
     pool = AsyncConnectionPool(settings.DATABASE_URL, open=False)
@@ -37,6 +62,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.http = http
     app.state.runner = RunnerClient(http, settings.RUNNER_URL)
     rag_engine = create_async_engine(settings.sqlalchemy_url)
+    checkpoint_pool, saver = await open_checkpointer()
+    events = EventBus(SessionMaker)
+    jobs = JobRunner(build_graph(saver), events, SessionMaker)
+    app.state.events = events
+    app.state.jobs = jobs
     try:
         if app.state.rag_model_check is None:
             store = build_store(rag_engine, rag_collections())
@@ -45,8 +75,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             app.state.rag_model_check = store.mismatched_collections
         rag_model_check: RagModelCheck = app.state.rag_model_check
         await rag_model_state(rag_model_check, log_mismatch=True)
+        await jobs.recover()
         yield
     finally:
+        await jobs.shutdown()
+        await checkpoint_pool.close()
         await rag_engine.dispose()
         await http.aclose()
         await pool.close()
