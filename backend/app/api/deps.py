@@ -9,6 +9,8 @@ from psycopg_pool import AsyncConnectionPool
 from app.api.problems import ProblemError
 from app.config import settings
 from app.runner_client import Runner
+from app.services.events import EventBus
+from app.services.jobs import JobRunner
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -40,3 +42,11 @@ def get_runner(request: Request) -> Runner:
 
 def get_http(request: Request) -> httpx.AsyncClient:
     return request.app.state.http
+
+
+def get_jobs(request: Request) -> JobRunner:
+    return request.app.state.jobs
+
+
+def get_events(request: Request) -> EventBus:
+    return request.app.state.events
