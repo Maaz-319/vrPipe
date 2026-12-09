@@ -6,8 +6,9 @@ import psycopg
 import pytest
 from alembic import command
 from alembic.config import Config
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.config import settings
@@ -65,3 +66,23 @@ async def session() -> AsyncIterator[AsyncSession]:
         yield session
         await session.rollback()
     await engine.dispose()
+
+
+@pytest.fixture
+async def session_maker() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    url = make_url(_test_dsn()).set(drivername="postgresql+psycopg")
+    engine = create_async_engine(url)
+    yield async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    await engine.dispose()
+
+
+@pytest.fixture
+async def saver() -> AsyncIterator[AsyncPostgresSaver]:
+    """A checkpointer on the test database. Afterwards it drops its tables and every committed report."""
+    async with AsyncPostgresSaver.from_conn_string(_test_dsn()) as saver:
+        await saver.setup()
+        yield saver
+    run_sql("DELETE FROM reports")
+    run_sql(
+        "DROP TABLE checkpoints, checkpoint_blobs, checkpoint_writes, checkpoint_migrations"
+    )
