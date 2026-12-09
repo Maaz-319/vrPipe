@@ -60,11 +60,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     http = httpx.AsyncClient()
     app.state.pool = pool
     app.state.http = http
-    app.state.runner = RunnerClient(http, settings.RUNNER_URL)
+    runner = RunnerClient(http, settings.RUNNER_URL)
+    app.state.runner = runner
     rag_engine = create_async_engine(settings.sqlalchemy_url)
     checkpoint_pool, saver = await open_checkpointer()
     events = EventBus(SessionMaker)
-    jobs = JobRunner(build_graph(saver), events, SessionMaker)
+    jobs = JobRunner(build_graph(saver), events, SessionMaker, runner)
     app.state.events = events
     app.state.jobs = jobs
     try:

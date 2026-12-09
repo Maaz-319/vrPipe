@@ -19,6 +19,7 @@ from app.db import repo
 from app.db.models import Report
 from app.db.session import get_session
 from app.main import create_app
+from app.runner_client import FakeRunner
 from app.services.events import EventBus
 from app.services.jobs import JobRunner
 
@@ -76,7 +77,9 @@ def api_token(monkeypatch: pytest.MonkeyPatch) -> None:
 def jobs(
     session_maker: async_sessionmaker[AsyncSession], saver: AsyncPostgresSaver
 ) -> JobRunner:
-    return JobRunner(build_graph(saver), EventBus(session_maker), session_maker)
+    return JobRunner(
+        build_graph(saver), EventBus(session_maker), session_maker, FakeRunner()
+    )
 
 
 @pytest.fixture
@@ -209,7 +212,9 @@ async def test_failed_report_retries_from_checkpoint(
     session_maker: async_sessionmaker[AsyncSession], saver: AsyncPostgresSaver
 ) -> None:
     flaky = FlakyGraph(saver)
-    jobs = JobRunner(flaky.compiled, EventBus(session_maker), session_maker)
+    jobs = JobRunner(
+        flaky.compiled, EventBus(session_maker), session_maker, FakeRunner()
+    )
     async with _client(session_maker, jobs) as client:
         report_id = (await _upload(client)).json()["id"]
         await _settle(jobs, report_id)
