@@ -1,3 +1,4 @@
+import socket
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import LiteralString
@@ -15,6 +16,20 @@ from app.config import settings
 
 TEST_DB = "vrpipe_test"
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
+HOST_LOOPBACK = "127.0.0.1"
+
+
+def _reachable_database_url(url: str) -> str:
+    """The URL, with its host swapped for the loopback when the Compose host name doesn't resolve (tests run on the host)."""
+    parsed = make_url(url)
+    try:
+        socket.getaddrinfo(parsed.host or HOST_LOOPBACK, parsed.port)
+    except socket.gaierror:
+        return parsed.set(host=HOST_LOOPBACK).render_as_string(hide_password=False)
+    return url
+
+
+settings.DATABASE_URL = _reachable_database_url(settings.DATABASE_URL)
 
 
 def _admin_dsn() -> str:
