@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 from app.agent.schemas.domain import (
     ClaimCheck,
@@ -21,6 +21,7 @@ from app.agent.schemas.domain import (
     VerdictResult,
 )
 from app.agent.schemas.enums import (
+    TERMINAL_STATUSES,
     AttemptOutcome,
     Confidence,
     DecisionAction,
@@ -143,6 +144,11 @@ class ReportListItem(BaseModel):
     duplicate_of: str | None
     created_at: datetime
     updated_at: datetime
+
+    @computed_field
+    @property
+    def terminal(self) -> bool:
+        return self.status in TERMINAL_STATUSES
 
 
 class ReportListResponse(BaseModel):
