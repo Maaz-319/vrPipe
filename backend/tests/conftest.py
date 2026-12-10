@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from app.agent.llm import StructuredResult
 from app.agent.nodes import intake, reproduction, screening
+from app.agent.nodes import routing as routing_node
 from app.agent.openapi_index import OpenApiOperation
 from app.agent.schemas.llm import EndpointClaimOut, ReportFactsOut, ScreeningOut
 from app.rag.collections import collection_configs
@@ -148,3 +149,13 @@ def offline_intake_screening(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(intake, "structured", _offline_structured)
     monkeypatch.setattr(screening, "structured", _offline_structured)
     monkeypatch.setattr(screening, "vampi_operations", lambda: [OFFLINE_OPERATION])
+
+
+async def _review_all_off(config: object) -> bool:
+    return False
+
+
+@pytest.fixture
+def offline_review_all(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real review_routing node with `review_all` off, so the full graph runs without Postgres."""
+    monkeypatch.setattr(routing_node, "read_review_all", _review_all_off)

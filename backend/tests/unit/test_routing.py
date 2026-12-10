@@ -1,4 +1,6 @@
 from datetime import UTC, datetime
+from typing import Literal
+from unittest.mock import patch
 
 import pytest
 from langchain_core.runnables import RunnableConfig
@@ -7,6 +9,7 @@ from langgraph.graph import END
 
 from app.agent import routing
 from app.agent.graph import build_graph
+from app.agent.nodes import routing as routing_node
 from app.agent.sandbox import RUNNER_CONFIG_KEY
 from app.agent.schemas.domain import (
     CoveredMatch,
@@ -157,7 +160,43 @@ def test_route_after_review_routing_ends_in_eval_mode() -> None:
     assert routing.route_after_review_routing(state, config) == END
 
 
-@pytest.mark.usefixtures("offline_reproduction", "offline_intake_screening")
+@pytest.mark.parametrize(
+    ("verdict", "review_all", "target"),
+    [
+        ("confirmed_fix_verified", False, "human"),
+        ("confirmed_not_fixed", False, "human"),
+        ("not_reproduced", False, "auto_close"),
+        ("not_reproduced", True, "human"),
+    ],
+)
+async def test_review_routing_reads_review_all_and_emits_routing(
+    verdict: str, review_all: bool, target: Literal["human", "auto_close"]
+) -> None:
+    config: RunnableConfig = {"configurable": {}}
+    with (
+        patch.object(
+            routing_node, "read_review_all", autospec=True, return_value=review_all
+        ) as read,
+        patch.object(routing_node, "emit_event", autospec=True) as emitted,
+    ):
+        update = await routing_node.review_routing(
+            {"verdict": _verdict(verdict)}, config
+        )
+    read.assert_awaited_once_with(config)
+    assert update == {"routing": Routing(target=target, review_all=review_all)}
+    emitted.assert_called_once_with(
+        "routing", "review_routing", {"target": target, "review_all": review_all}
+    )
+
+
+async def test_review_routing_needs_verdict() -> None:
+    with pytest.raises(routing.MissingStateError):
+        await routing_node.review_routing({}, {"configurable": {}})
+
+
+@pytest.mark.usefixtures(
+    "offline_reproduction", "offline_intake_screening", "offline_review_all"
+)
 @pytest.mark.parametrize(
     ("eval_mode", "last_node"), [(True, "review_routing"), (False, "auto_close")]
 )

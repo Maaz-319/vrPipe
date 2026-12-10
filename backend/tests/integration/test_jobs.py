@@ -21,6 +21,7 @@ from app.runner_client import FakeRunner
 from app.schemas.events import ReportEvent
 from app.services.events import EventBus
 from app.services.jobs import JobRunner
+from app.services.settings import REVIEW_ALL
 
 pytestmark = [
     pytest.mark.integration,
@@ -129,6 +130,52 @@ async def test_stub_graph_writes_stage_and_status_events(
     assert report is not None
     assert report.verdict == "inconclusive"
     assert report.stage == "done"
+
+
+async def _set_review_all(
+    session_maker: async_sessionmaker[AsyncSession], value: bool
+) -> None:
+    async with session_maker() as session:
+        await repo.set_setting(session, REVIEW_ALL, value)
+        await session.commit()
+
+
+async def test_review_all_flip_routes_the_next_report_to_review(
+    session_maker: async_sessionmaker[AsyncSession],
+    saver: AsyncPostgresSaver,
+    rag_store: PostgresVectorStore,
+) -> None:
+    runner = JobRunner(
+        build_graph(saver),
+        EventBus(session_maker),
+        session_maker,
+        FakeRunner(),
+        rag_store,
+    )
+    await _new_report(session_maker, "VR-7010")
+    await runner.submit("VR-7010")
+    await runner.tasks["VR-7010"]
+    assert await _status(session_maker, "VR-7010") == "auto_closed"
+
+    await _set_review_all(session_maker, True)
+    try:
+        await _new_report(session_maker, "VR-7011")
+        await runner.submit("VR-7011")
+        await runner.tasks["VR-7011"]
+    finally:
+        await _set_review_all(session_maker, False)
+
+    async with session_maker() as session:
+        report = await repo.get_report(session, "VR-7011")
+    assert report is not None
+    assert report.status == "awaiting_review"
+    assert report.review_all_at_routing is True
+    routing_events = [
+        payload
+        for kind, _, payload in await _events(session_maker, "VR-7011")
+        if kind == "routing"
+    ]
+    assert routing_events == [{"target": "human", "review_all": True}]
 
 
 async def test_late_subscriber_gets_history_then_live_events(
