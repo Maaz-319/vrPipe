@@ -88,6 +88,14 @@ Every part should report `ok`. If `omniroute` shows `error`, OmniRoute isn't run
 
 ## Day-to-day commands
 
+For a manual review of a local report, run this from `backend/`. Replace `./report.md` with the path to an existing Markdown file. Quote the path if it contains spaces.
+
+```bash
+uv run python -m app.report_triage ./report.md
+```
+
+The checklist points out conventional sections for summary, observed behavior, expected behavior, and impact. Review any unmarked topic in the report itself because free-form reports can cover it without a heading. The command runs locally and works without OmniRoute or Docker services.
+
 ### Backend (inside `backend/`)
 
 ```bash
