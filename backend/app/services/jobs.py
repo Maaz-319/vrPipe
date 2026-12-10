@@ -5,6 +5,7 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import Command
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -113,6 +114,10 @@ class JobRunner:
         """Continue a report from its last checkpoint. The caller makes sure its status is `processing`."""
         self._start(report_id, None)
 
+    def resume_with(self, report_id: str, value: dict[str, Any]) -> None:
+        """Continue a report paused at an interrupt, handing `value` to it. The caller makes sure its status is `processing`."""
+        self._start(report_id, Command(resume=value))
+
     async def recover(self) -> None:
         """Resume every report that was still `processing` when the backend stopped. Eval reports are left to the eval script."""
         async with self.session_maker() as session:
@@ -139,7 +144,7 @@ class JobRunner:
     def _start(
         self,
         report_id: str,
-        graph_input: VrState | None,
+        graph_input: VrState | Command | None,
         *,
         eval_mode: bool = False,
         trace: RunnableConfig | None = None,
@@ -153,7 +158,7 @@ class JobRunner:
     async def _run(
         self,
         report_id: str,
-        graph_input: VrState | None,
+        graph_input: VrState | Command | None,
         eval_mode: bool = False,
         trace: RunnableConfig | None = None,
     ) -> None:

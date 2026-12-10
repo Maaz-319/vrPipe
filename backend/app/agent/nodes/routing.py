@@ -1,6 +1,7 @@
 from langchain_core.runnables import RunnableConfig
 
 from app.agent.routing import MissingStateError, review_target
+from app.agent.saved_specs import save_approved_spec
 from app.agent.schemas.domain import Routing
 from app.agent.stages import emit_event, emit_status
 from app.agent.state import VrState
@@ -35,8 +36,9 @@ async def auto_close(state: VrState) -> VrState:
     return {}
 
 
-async def close_approved(state: VrState) -> VrState:
-    """Close a non-Confirmed report the maintainer approved."""
+async def close_approved(state: VrState, config: RunnableConfig) -> VrState:
+    """Close a report the maintainer approved without a PR. A Confirmed report's spec is still saved (technical_plan §15.7)."""
+    await save_approved_spec(state, config)
     emit_status("close_approved", "approved_closed")
     return {}
 
