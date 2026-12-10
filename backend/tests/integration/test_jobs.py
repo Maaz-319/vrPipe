@@ -15,11 +15,15 @@ from app.agent.state import VrState
 from app.config import settings
 from app.db import repo
 from app.db.models import Report
+from app.runner_client import FakeRunner
 from app.schemas.events import ReportEvent
 from app.services.events import EventBus
 from app.services.jobs import JobRunner
 
-pytestmark = pytest.mark.integration
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.usefixtures("offline_reproduction"),
+]
 
 STAGE_KINDS = ("stage_started", "stage_finished")
 
@@ -88,7 +92,9 @@ async def test_stub_graph_writes_stage_and_status_events(
     session_maker: async_sessionmaker[AsyncSession], saver: AsyncPostgresSaver
 ) -> None:
     await _new_report(session_maker, "VR-7001")
-    runner = JobRunner(build_graph(saver), EventBus(session_maker), session_maker)
+    runner = JobRunner(
+        build_graph(saver), EventBus(session_maker), session_maker, FakeRunner()
+    )
     await runner.submit("VR-7001")
     await runner.tasks["VR-7001"]
 
@@ -110,7 +116,7 @@ async def test_stub_graph_writes_stage_and_status_events(
     async with session_maker() as session:
         report = await repo.get_report(session, "VR-7001")
     assert report is not None
-    assert report.verdict == "not_reproduced"
+    assert report.verdict == "inconclusive"
     assert report.stage == "done"
 
 
@@ -120,7 +126,7 @@ async def test_late_subscriber_gets_history_then_live_events(
     await _new_report(session_maker, "VR-7002")
     slow = SlowGraph(saver)
     bus = EventBus(session_maker)
-    runner = JobRunner(slow.compiled, bus, session_maker)
+    runner = JobRunner(slow.compiled, bus, session_maker, FakeRunner())
     await runner.submit("VR-7002")
     await slow.entered.wait()
 
@@ -142,14 +148,14 @@ async def test_cancelled_run_resumes_from_checkpoint(
     await _new_report(session_maker, "VR-7003")
     slow = SlowGraph(saver)
     bus = EventBus(session_maker)
-    first = JobRunner(slow.compiled, bus, session_maker)
+    first = JobRunner(slow.compiled, bus, session_maker, FakeRunner())
     await first.submit("VR-7003")
     await slow.entered.wait()
     await first.shutdown()
     assert await _status(session_maker, "VR-7003") == "processing"
 
     slow.gate.set()
-    second = JobRunner(slow.compiled, bus, session_maker)
+    second = JobRunner(slow.compiled, bus, session_maker, FakeRunner())
     await second.recover()
     await second.tasks["VR-7003"]
 
@@ -165,7 +171,9 @@ async def test_report_timeout_fails_with_error_event(
     monkeypatch.setattr(settings, "REPORT_TIMEOUT_SECONDS", 0.2)
     await _new_report(session_maker, "VR-7004")
     slow = SlowGraph(saver)
-    runner = JobRunner(slow.compiled, EventBus(session_maker), session_maker)
+    runner = JobRunner(
+        slow.compiled, EventBus(session_maker), session_maker, FakeRunner()
+    )
     await runner.submit("VR-7004")
     await runner.tasks["VR-7004"]
 

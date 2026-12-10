@@ -1,8 +1,13 @@
 from datetime import UTC, datetime
 
 import pytest
+from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import END
 
 from app.agent import routing
+from app.agent.graph import build_graph
+from app.agent.sandbox import RUNNER_CONFIG_KEY
 from app.agent.schemas.domain import (
     CoveredMatch,
     DuplicateMatch,
@@ -13,6 +18,7 @@ from app.agent.schemas.domain import (
     VerdictResult,
 )
 from app.agent.state import VrState
+from app.runner_client import FakeRunner
 
 
 def _screening(decision: str) -> Screening:
@@ -137,7 +143,46 @@ def test_route_after_review_routing(
         "verdict": _verdict(verdict),
         "routing": Routing(target=target, review_all=review_all),
     }
-    assert routing.route_after_review_routing(state) == expected
+    assert routing.route_after_review_routing(state, {}) == expected
+
+
+def test_route_after_review_routing_ends_in_eval_mode() -> None:
+    state: VrState = {
+        "verdict": _verdict("confirmed_fix_verified"),
+        "routing": Routing(target="human", review_all=True),
+    }
+    config: RunnableConfig = {"configurable": {routing.EVAL_MODE_KEY: True}}
+    assert routing.route_after_review_routing(state, config) == END
+
+
+@pytest.mark.usefixtures("offline_reproduction")
+@pytest.mark.parametrize(
+    ("eval_mode", "last_node"), [(True, "review_routing"), (False, "auto_close")]
+)
+async def test_graph_stops_after_review_routing_only_in_eval_mode(
+    eval_mode: bool, last_node: str
+) -> None:
+    graph = build_graph(InMemorySaver())
+    config: RunnableConfig = {
+        "configurable": {
+            "thread_id": "VR-0001",
+            RUNNER_CONFIG_KEY: FakeRunner(),
+            routing.EVAL_MODE_KEY: eval_mode,
+        }
+    }
+    nodes = [
+        node
+        async for chunk in graph.astream(
+            {"report_id": "VR-0001", "report_md": "# report"},
+            config,
+            stream_mode="updates",
+        )
+        for node in chunk
+    ]
+    state = await graph.aget_state(config)
+    assert nodes[-1] == last_node
+    assert state.next == ()
+    assert not state.interrupts
 
 
 @pytest.mark.parametrize(

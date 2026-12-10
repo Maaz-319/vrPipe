@@ -8,10 +8,12 @@ from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.agent.sandbox import RUNNER_CONFIG_KEY, SandboxRunner
 from app.agent.schemas.enums import Status
 from app.agent.state import VrState
 from app.config import settings
 from app.db import repo
+from app.runner_client import Runner
 from app.services import reports
 from app.services.events import EventBus
 
@@ -37,12 +39,13 @@ class JobRunner:
         graph: CompiledStateGraph,
         events: EventBus,
         session_maker: async_sessionmaker[AsyncSession],
+        runner: Runner,
     ) -> None:
         self.graph = graph
         self.events = events
         self.session_maker = session_maker
+        self.runner = SandboxRunner(runner)
         self.semaphore = asyncio.Semaphore(settings.MAX_CONCURRENT_REPORTS)
-        self.sandbox_lock = asyncio.Lock()
         self.tasks: dict[str, asyncio.Task[None]] = {}
 
     async def submit(self, report_id: str) -> None:
@@ -87,7 +90,9 @@ class JobRunner:
         task.add_done_callback(lambda _: self.tasks.pop(report_id, None))
 
     async def _run(self, report_id: str, graph_input: VrState | None) -> None:
-        config: RunnableConfig = {"configurable": {"thread_id": report_id}}
+        config: RunnableConfig = {
+            "configurable": {"thread_id": report_id, RUNNER_CONFIG_KEY: self.runner}
+        }
         run = _RunState()
         deadline = asyncio.timeout(settings.REPORT_TIMEOUT_SECONDS)
         async with self.semaphore:

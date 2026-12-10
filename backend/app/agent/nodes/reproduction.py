@@ -2,7 +2,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-import httpx
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
     AgentMiddleware,
@@ -15,12 +14,14 @@ from langchain.agents.middleware import (
 )
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage
+from langchain_core.runnables import RunnableConfig
 
 from app.agent.llm import get_model
 from app.agent.middleware.audit import AuditMiddleware
 from app.agent.middleware.injection_guard import InjectionGuardMiddleware
 from app.agent.openapi_index import OpenApiOperation, load_operations
 from app.agent.prompt_loader import load_prompt
+from app.agent.sandbox import runner_from
 from app.agent.schemas.domain import ReportFacts, Screening
 from app.agent.state import VrState
 from app.agent.tools.exploitspec import (
@@ -31,18 +32,16 @@ from app.agent.tools.exploitspec import (
     run_claim_check,
 )
 from app.config import settings
-from app.runner_client import Runner, RunnerClient
+from app.runner_client import Runner
 
 
 class MissingReproductionInput(KeyError):
     """The reproduction node ran before facts or screening were written."""
 
 
-async def reproduction(state: VrState) -> VrState:
-    """Run the reproduction agent against the real runner."""
-    async with httpx.AsyncClient() as http:
-        runner = RunnerClient(http, settings.RUNNER_URL)
-        return await run_reproduction(state, runner)
+async def reproduction(state: VrState, config: RunnableConfig) -> VrState:
+    """Run the reproduction agent against the runner from the graph config."""
+    return await run_reproduction(state, runner_from(config))
 
 
 async def run_reproduction(
