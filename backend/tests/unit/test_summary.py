@@ -362,10 +362,14 @@ async def test_summary_node_returns_summary_and_index() -> None:
     ):
         result = await summary.summary(_state())
 
-    assert result["summary"].headline == "Confirmed BOLA on the email endpoint"
-    assert result["summary"].model == "fake-small"
-    assert result["summary"].what_was_reported[0].unsupported is False
-    assert "attempt:1/baseline/run:1/step:0" in result["evidence_index"]
+    built = result.get("summary")
+    index = result.get("evidence_index")
+    assert built is not None
+    assert index is not None
+    assert built.headline == "Confirmed BOLA on the email endpoint"
+    assert built.model == "fake-small"
+    assert built.what_was_reported[0].unsupported is False
+    assert "attempt:1/baseline/run:1/step:0" in index
     emitted.assert_called_once()
     user = model.seen[0][1].content
     assert isinstance(user, str)
