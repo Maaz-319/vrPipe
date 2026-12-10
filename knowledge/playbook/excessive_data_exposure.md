@@ -12,7 +12,7 @@ Review response schemas whenever stored records gain new fields.
 
 ## Attack pattern
 
-1. Sign in as a ShopAPI staff user and create a catalog item that includes internal-only fields.
+1. Register and sign in as a ShopAPI seller, and list a catalog item that includes internal-only fields.
 2. Sign in as a regular ShopAPI customer.
 3. Request the public catalog view for that item as the customer.
 4. Confirm the secure outcome: the response includes only public catalog fields and omits supplier notes and internal accounting data.
@@ -33,16 +33,16 @@ version: "1"
 id: HW-excessive-data-exposure
 name: "excessive_data_exposure: public catalog omits internal item fields"
 actors:
-  staff: {}
+  seller: {}
   customer: {}
 steps:
-  - name: Register the staff account
-    actor: staff
+  - name: Register the seller account
+    actor: seller
     request:
       method: POST
       path: /api/register
       json:
-        email: "staff_${RUN_ID}@example.com"
+        email: "seller_${RUN_ID}@example.com"
         password: shopapi-demo-password
     expect:
       status: [201, 409]
@@ -56,18 +56,18 @@ steps:
         password: shopapi-demo-password
     expect:
       status: [201, 409]
-  - name: Sign in as staff
-    actor: staff
+  - name: Sign in as the seller
+    actor: seller
     request:
       method: POST
       path: /api/login
       json:
-        email: "staff_${RUN_ID}@example.com"
+        email: "seller_${RUN_ID}@example.com"
         password: shopapi-demo-password
     expect:
       status: 200
     capture:
-      staff_token:
+      seller_token:
         json_path: $.access_token
   - name: Sign in as the customer
     actor: customer
@@ -83,12 +83,12 @@ steps:
       customer_token:
         json_path: $.access_token
   - name: Create a catalog item with internal fields
-    actor: staff
+    actor: seller
     request:
       method: POST
-      path: /api/catalog/items
+      path: /api/seller/items
       headers:
-        Authorization: "Bearer {{ staff_token }}"
+        Authorization: "Bearer {{ seller_token }}"
       json:
         name: "Demo Lamp ${RUN_ID}"
         price_cents: 2599

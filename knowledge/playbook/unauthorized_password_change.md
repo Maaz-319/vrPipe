@@ -12,21 +12,21 @@ Security notifications and session handling follow the application's account pol
 
 ## Attack pattern
 
-1. Register and sign in as a victim ShopAPI customer.
+1. Register a victim ShopAPI customer.
 2. Register and sign in as a separate attacker ShopAPI customer.
-3. As the attacker, attempt to change the victim's password using the attacker's own session.
-4. Confirm the secure outcome: the API denies the request, the victim's original password still works, and the attacker-supplied password is not accepted.
+3. As the attacker, attempt to change the victim's password using the attacker's own session, without knowing the victim's current password.
+4. Confirm the secure outcome: the victim's original password still works, and the attacker-supplied password is not accepted for the victim account.
 
 ## Oracle pattern
 
 A secure password-change endpoint authorizes the target account and requires valid identity proof before making a credential change.
-When an attacker tries to change another customer's password, ShopAPI returns `403 Forbidden` with the generic JSON error code `PASSWORD_CHANGE_NOT_ALLOWED`.
-The response contains no secrets or credential material.
-The victim's original password remains valid, and the attacker-supplied password is not accepted for the victim account.
+When an attacker targets another customer's account, a secure API either denies the request with `403 Forbidden` or applies the change only to the caller's own account.
+Both are secure, so the password-change response alone proves nothing and is not the oracle.
+The oracle is the victim's sign-in afterwards: the original password still works, and the attacker-supplied password is rejected with `401 Unauthorized`.
 
 ## Example spec
 
-This fictional ShopAPI example shows an attacker session attempting to change a victim password, then verifies the victim credential was not replaced.
+This fictional ShopAPI example shows an attacker session attempting to change a victim password, then verifies through sign-in that the victim credential was not replaced.
 
 ```yaml
 version: "1"
@@ -56,19 +56,6 @@ steps:
         password: shopapi-demo-password
     expect:
       status: [201, 409]
-  - name: Sign in as the victim
-    actor: victim
-    request:
-      method: POST
-      path: /api/login
-      json:
-        email: "victim_${RUN_ID}@example.com"
-        password: shopapi-demo-password
-    expect:
-      status: 200
-    capture:
-      victim_token:
-        json_path: $.access_token
   - name: Sign in as the attacker
     actor: attacker
     request:
@@ -82,7 +69,7 @@ steps:
     capture:
       attacker_token:
         json_path: $.access_token
-  - name: "oracle: attacker cannot change the victim password"
+  - name: Attacker sends a password change for the victim
     actor: attacker
     request:
       method: POST
@@ -91,17 +78,9 @@ steps:
         Authorization: "Bearer {{ attacker_token }}"
       json:
         account_email: "victim_${RUN_ID}@example.com"
-        current_password: shopapi-demo-password
         new_password: attacker-new-password
     expect:
-      status: 403
-      json:
-        equals:
-          $.code: PASSWORD_CHANGE_NOT_ALLOWED
-        not_exists:
-          - $.password
-          - $.password_hash
-          - $.session_token
+      status: [204, 403]
   - name: "oracle: victim original password still works"
     actor: victim
     request:

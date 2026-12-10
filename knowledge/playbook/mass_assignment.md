@@ -20,13 +20,13 @@ Validation also covers nested objects and bulk updates.
 ## Oracle pattern
 
 A secure profile update applies only fields that are writable for the caller.
-When a request includes a protected field such as `role`, ShopAPI returns `400 Bad Request` with the generic JSON error code `UNSUPPORTED_FIELD`.
-The response does not claim the protected change succeeded.
-A follow-up profile read shows the original role value is still in place.
+When a request includes a protected field such as `role`, a secure API either rejects it with `400 Bad Request` or silently ignores the protected field and returns `200 OK`.
+Both are secure, so the update response alone proves nothing and is not the oracle.
+The oracle is a follow-up profile read: the stored `role` still equals the value read before the update.
 
 ## Example spec
 
-This fictional ShopAPI example attempts to change a display name and escalate role in one request, then verifies the role was not changed.
+This fictional ShopAPI example attempts to change a display name and escalate role in one request, then verifies the stored role was not changed. The update step accepts both a rejection and a silent ignore.
 
 ```yaml
 version: "1"
@@ -70,7 +70,7 @@ steps:
     capture:
       original_role:
         json_path: $.role
-  - name: "oracle: protected role field is rejected"
+  - name: Send a profile update with a protected role field
     actor: customer
     request:
       method: PATCH
@@ -81,12 +81,7 @@ steps:
         display_name: "Demo Patron ${RUN_ID}"
         role: admin
     expect:
-      status: 400
-      json:
-        equals:
-          $.code: UNSUPPORTED_FIELD
-        not_exists:
-          - $.role
+      status: [200, 400]
   - name: "oracle: stored role remains unchanged"
     actor: customer
     request:

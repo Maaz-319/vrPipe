@@ -7,32 +7,33 @@ Web APIs often turn search terms, filters, and record identifiers into database 
 SQL injection occurs when input can change the meaning of a query.
 The consequences can include unauthorized disclosure, unexpected changes to data, or loss of availability.
 Parameterized queries bind request values separately from the SQL statement.
-When a query needs a configurable sort choice, the server selects it from a fixed mapping.
+A value bound this way is only ever compared as data, so quotes and SQL keywords in it have no effect.
 Database permissions provide another layer of protection if a query path fails.
 
 ## Attack pattern
 
-1. Register and sign in as a ShopAPI customer.
-2. Create a catalog item as setup data for the search.
-3. Search the catalog with a normal term and confirm a matching result is returned.
-4. Send a search request with an unsupported sort choice that would be unsafe if appended to a query.
-5. Confirm the secure outcome: the API rejects the invalid sort with a generic validation error and the catalog data remains unchanged.
+1. Register a ShopAPI customer with a known public handle.
+2. Look up that customer by handle and confirm the normal lookup returns their profile.
+3. Look up a handle that does not exist, with a read-only SQL tautology appended, such as `' OR '1'='1`.
+4. Confirm the secure outcome: the lookup treats the whole value as a literal handle, finds nobody, and returns no customer fields.
+
+Use read-only payloads that would widen a match. Never send payloads that change or drop data.
 
 ## Oracle pattern
 
-A secure API validates client-controlled query options against a fixed server-side allowlist before building the database query.
-For an unsupported sort choice, ShopAPI returns `400 Bad Request` with the generic JSON error code `INVALID_SORT`.
-The response omits query text, stack traces, and database diagnostics.
-A valid search still returns only the matching catalog record, showing the rejected input did not alter stored data.
+A secure API binds the path value as data, so an injected handle matches no customer.
+ShopAPI returns `404 Not Found` with the generic JSON error code `CUSTOMER_NOT_FOUND` for any handle that matches no customer.
+The response omits customer fields such as `id` and `email`, and contains no query text or database diagnostics.
+A vulnerable API instead returns `200 OK` with some other customer's record, because the tautology made the query match every row.
 
 ## Example spec
 
-This fictional ShopAPI example confirms that an invalid sort value is rejected and that a normal catalog search still returns the expected item.
+This fictional ShopAPI example confirms a normal handle lookup works, then checks that an injected handle matches no customer.
 
 ```yaml
 version: "1"
 id: HW-sqli
-name: "sqli: catalog search rejects an unsupported sort choice"
+name: "sqli: customer lookup by handle does not run injected SQL"
 actors:
   customer: {}
 steps:
@@ -43,6 +44,7 @@ steps:
       path: /api/register
       json:
         email: "customer_${RUN_ID}@example.com"
+        handle: "customer_${RUN_ID}"
         password: shopapi-demo-password
     expect:
       status: [201, 409]
@@ -59,68 +61,28 @@ steps:
     capture:
       customer_token:
         json_path: $.access_token
-  - name: Create a catalog item
-    actor: customer
-    request:
-      method: POST
-      path: /api/catalog/items
-      headers:
-        Authorization: "Bearer {{ customer_token }}"
-      json:
-        name: "ceramic mug ${RUN_ID}"
-        category: kitchen
-        price_cents: 1200
-    expect:
-      status: 201
-    capture:
-      item_id:
-        json_path: $.id
-  - name: Search for the catalog item
+  - name: Customer can be found by exact handle
     actor: customer
     request:
       method: GET
-      path: /api/catalog/search
+      path: "/api/customers/customer_${RUN_ID}"
       headers:
         Authorization: "Bearer {{ customer_token }}"
-      query:
-        q: "ceramic mug ${RUN_ID}"
-        sort: name_asc
     expect:
       status: 200
-  - name: "oracle: unsupported sort is rejected without changing catalog data"
+  - name: "oracle: an injected handle matches no customer"
     actor: customer
     request:
       method: GET
-      path: /api/catalog/search
+      path: "/api/customers/nobody_${RUN_ID}'%20OR%20'1'='1"
       headers:
         Authorization: "Bearer {{ customer_token }}"
-      query:
-        q: "ceramic mug ${RUN_ID}"
-        sort: "name_asc; DROP TABLE catalog_items--"
     expect:
-      status: 400
+      status: 404
       json:
         equals:
-          $.code: INVALID_SORT
+          $.code: CUSTOMER_NOT_FOUND
         not_exists:
-          - $.query
-          - $.sql
-          - $.stack
-  - name: "oracle: valid catalog search still returns the item"
-    actor: customer
-    request:
-      method: GET
-      path: /api/catalog/search
-      headers:
-        Authorization: "Bearer {{ customer_token }}"
-      query:
-        q: "ceramic mug ${RUN_ID}"
-        sort: name_asc
-    expect:
-      status: 200
-      json:
-        not_exists:
-          - $.query
-          - $.sql
-          - $.stack
+          - $.id
+          - $.email
 ```
