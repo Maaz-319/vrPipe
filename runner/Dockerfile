@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.12-slim AS base
 ARG TARGETARCH
 ARG EXPLOITSPEC_VERSION=0.2.0
 RUN apt-get update \
@@ -19,7 +19,15 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 COPY pyproject.toml uv.lock .python-version ./
-RUN uv sync --frozen --no-dev
+
+FROM base AS test
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen
+COPY . .
+ENV PATH="/app/.venv/bin:$PATH"
+CMD ["pytest", "-m", "integration", "-q"]
+
+FROM base AS runtime
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 COPY . .
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8080

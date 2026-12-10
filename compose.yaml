@@ -34,7 +34,9 @@ services:
         condition: service_healthy
 
   runner:
-    build: ./runner
+    build:
+      context: ./runner
+      target: runtime
     environment:
       RUNNER_TIMEOUT_SECONDS: ${RUNNER_TIMEOUT_SECONDS:-60}
       RUNNER_CALIBRATE_TIMEOUT_SECONDS: ${RUNNER_CALIBRATE_TIMEOUT_SECONDS:-120}
@@ -44,6 +46,16 @@ services:
         limits:
           cpus: "1"
           memory: 512M
+
+  runner-tests:
+    build:
+      context: ./runner
+      target: test
+    environment:
+      RUNNER_URL: http://runner:8080
+    networks: [runner_net]
+    depends_on: [runner, vampi-vuln, vampi-secure]
+    profiles: [test]
 
   vampi-vuln:
     build: ./targets/vampi
