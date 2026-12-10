@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 
-import { ReportEventsLog } from "@/components/report/report-events-log";
+import { ReportDetailView } from "@/components/report/report-detail";
 
 export default function ReportPage() {
   return (
     <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
-      <ReportEventsLog />
+      <ReportDetailView />
     </Suspense>
   );
 }
