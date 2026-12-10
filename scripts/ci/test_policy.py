@@ -61,9 +61,21 @@ class MessageTest(unittest.TestCase):
 
 class EnvPathTest(unittest.TestCase):
     def test_env_paths(self):
-        for path in (".env", ".env.local", "backend/.env", "a/.env.prod"):
+        for path in (
+            ".env",
+            ".env.local",
+            "backend/.env",
+            "a/.env.prod",
+            "frontend/.env.local",
+        ):
             self.assertTrue(policy.is_env_path(path), path)
-        for path in (".env.example", "env.py", "backend/app/config.py", ".envrc"):
+        for path in (
+            ".env.example",
+            "frontend/.env.example",
+            "env.py",
+            "backend/app/config.py",
+            ".envrc",
+        ):
             self.assertFalse(policy.is_env_path(path), path)
 
 
