@@ -1,6 +1,8 @@
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Protocol
 
+from langchain_core.runnables import RunnableConfig
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agent.openapi_index import OPENAPI_FILE, handler_location, load_operations
@@ -8,10 +10,29 @@ from app.config import settings
 from app.rag.collections import collection_configs
 from app.rag.embeddings import FastEmbedEmbeddings
 from app.rag.loaders import FileLoader
+from app.rag.pipeline import ChunkWriter
+from app.rag.retriever import Retriever
 from app.rag.stores import PostgresVectorStore
 from app.rag.types import CollectionConfig, SourceDoc
 
 SPEC_YAML_KEY = "spec_yaml"
+STORE_CONFIG_KEY = "rag_store"
+
+
+class RagStore(Retriever, ChunkWriter, Protocol):
+    """What graph nodes and tools need from the vector store: search and upsert."""
+
+
+class MissingStoreError(KeyError):
+    """The graph ran without a RAG store in `config["configurable"]`."""
+
+
+def store_from(config: RunnableConfig) -> RagStore:
+    """The vector store a node or tool must use for retrieval and history upserts."""
+    store = config.get("configurable", {}).get(STORE_CONFIG_KEY)
+    if store is None:
+        raise MissingStoreError(STORE_CONFIG_KEY)
+    return store
 
 
 def saved_spec_yaml(doc: SourceDoc) -> str:

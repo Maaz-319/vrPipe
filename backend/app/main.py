@@ -20,6 +20,7 @@ from app.api.problems import register_problem_handlers
 from app.config import settings
 from app.db.session import SessionMaker
 from app.rag.runtime import build_store, rag_collections
+from app.rag.stores import PostgresVectorStore
 from app.runner_client import RunnerClient
 from app.services.events import EventBus
 from app.services.health import RagModelCheck, rag_model_state
@@ -65,21 +66,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     rag_engine = create_async_engine(settings.sqlalchemy_url)
     checkpoint_pool, saver = await open_checkpointer()
     events = EventBus(SessionMaker)
-    jobs = JobRunner(build_graph(saver), events, SessionMaker, runner)
     app.state.events = events
-    app.state.jobs = jobs
+    jobs: JobRunner | None = None
     try:
+        store: PostgresVectorStore | None = None
         if app.state.rag_model_check is None:
             store = build_store(rag_engine, rag_collections())
             await store.initialize()
             app.state.rag_store = store
             app.state.rag_model_check = store.mismatched_collections
+        jobs = JobRunner(build_graph(saver), events, SessionMaker, runner, store)
+        app.state.jobs = jobs
         rag_model_check: RagModelCheck = app.state.rag_model_check
         await rag_model_state(rag_model_check, log_mismatch=True)
         await jobs.recover()
         yield
     finally:
-        await jobs.shutdown()
+        if jobs is not None:
+            await jobs.shutdown()
         await checkpoint_pool.close()
         await rag_engine.dispose()
         await http.aclose()
