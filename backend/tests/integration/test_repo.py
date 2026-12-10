@@ -156,3 +156,24 @@ async def test_deleting_report_cascades(session: AsyncSession) -> None:
     session.expunge_all()
     assert await repo.list_spec_attempts(session, "VR-9401") == []
     assert await repo.list_audit_events(session, "VR-9401") == []
+
+
+async def test_upsert_saved_spec_overwrites_existing_row(session: AsyncSession) -> None:
+    await repo.create_report(session, _report("SEED-902", source="seed"))
+    spec = SavedSpec(
+        id="SEED-902",
+        report_id="SEED-902",
+        vuln_class="sqli",
+        operation_ids=["api_views.users.get_by_username"],
+        methods=["GET"],
+        yaml="id: SEED-902",
+    )
+    await repo.upsert_saved_spec(session, spec)
+    await repo.upsert_saved_spec(
+        session, spec.model_copy(update={"yaml": "id: SEED-902\nname: changed"})
+    )
+    session.expire_all()
+    stored = await repo.get_saved_spec(session, "SEED-902")
+    assert stored is not None
+    assert stored.yaml == "id: SEED-902\nname: changed"
+    assert [s.id for s in await repo.list_saved_specs(session)] == ["SEED-902"]

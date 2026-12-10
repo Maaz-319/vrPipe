@@ -195,6 +195,13 @@ async def create_saved_spec(session: AsyncSession, spec: SavedSpec) -> SavedSpec
     return spec
 
 
+async def upsert_saved_spec(session: AsyncSession, spec: SavedSpec) -> SavedSpec:
+    """Insert the spec, or overwrite every column of the row with the same id."""
+    merged = await session.merge(spec)
+    await session.flush()
+    return merged
+
+
 async def get_saved_spec(session: AsyncSession, spec_id: str) -> SavedSpec | None:
     return await session.get(SavedSpec, spec_id)
 
