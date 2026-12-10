@@ -11,6 +11,7 @@ from app.agent.schemas.enums import ReportSort, Severity, Status, Verdict
 from app.api.deps import get_events, get_graph, get_jobs
 from app.api.problems import PROBLEM_RESPONSES, ProblemError, problem_responses
 from app.db.session import get_session
+from app.schemas.events import ReportEventEnvelope
 from app.schemas.reports import (
     AttemptDetailResponse,
     DecisionRequest,
@@ -99,7 +100,16 @@ async def get_attempt(
     "/{report_id}/events",
     operation_id="streamReportEvents",
     response_class=EventSourceResponse,
-    responses={200: {"content": {"text/event-stream": {}}}},
+    responses={
+        200: {
+            "model": ReportEventEnvelope,
+            "content": {
+                "text/event-stream": {
+                    "schema": {"$ref": "#/components/schemas/ReportEventEnvelope"}
+                }
+            },
+        }
+    },
 )
 async def stream_events(
     report_id: ReportId,
