@@ -29,7 +29,7 @@ AI_LINE_RES = (
     re.compile(rf"generated with.*{AI_TOOLS}", re.IGNORECASE),
 )
 ENV_PATH_RE = re.compile(r"(^|/)\.env(\..+)?$")
-ENV_ALLOWED = {".env.example"}
+ENV_ALLOWED = {".env.example", "frontend/.env.example"}
 LOCKFILE = "frontend/package-lock.json"
 PACKAGE_JSON = "frontend/package.json"
 SIZE_EXCLUDED = (
