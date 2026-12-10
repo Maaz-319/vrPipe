@@ -33,8 +33,11 @@ async def next_report_id(session: AsyncSession) -> str:
     return f"VR-{result.one():04d}"
 
 
-async def get_report(session: AsyncSession, report_id: str) -> Report | None:
-    return await session.get(Report, report_id)
+async def get_report(
+    session: AsyncSession, report_id: str, *, lock: bool = False
+) -> Report | None:
+    """Load a report. `lock` takes a row lock (`FOR UPDATE`) held until the session commits."""
+    return await session.get(Report, report_id, with_for_update=lock)
 
 
 async def list_reports(
