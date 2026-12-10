@@ -1,20 +1,38 @@
 import json
+from pathlib import Path
 from typing import Any
 
+from langchain_core.runnables import RunnableConfig
+
+from app.agent.code_locate import code_files, with_ast_lines, without_unknown_chunks
 from app.agent.cvss import assess
 from app.agent.events import emit_llm_call
 from app.agent.llm import structured
 from app.agent.prompt_loader import load_prompt
-from app.agent.schemas.domain import ReportFacts, ReproOutcome, SpecAttempt
-from app.agent.schemas.llm import CvssOut
+from app.agent.schemas.domain import (
+    CodeLocation,
+    ReportFacts,
+    ReproOutcome,
+    Screening,
+    SpecAttempt,
+)
+from app.agent.schemas.llm import CodeLocateNoRagOut, CodeLocateOut, CvssOut
 from app.agent.state import VrState
+from app.config import settings
+from app.rag.runtime import RagStore, store_from
+from app.rag.types import CODE, Hit
 
 EXCERPT_CHARS = 400
 MAX_EXCHANGES = 3
+MAX_QUERY_SOURCE_CHARS = 2000
 
 
 class MissingCvssInput(KeyError):
     """The cvss node ran before intake wrote the facts."""
+
+
+class MissingCodeLocateInput(KeyError):
+    """The code_locate node ran before intake or screening wrote their results."""
 
 
 async def triage_fanout(state: VrState) -> VrState:
@@ -41,9 +59,133 @@ async def cvss(state: VrState) -> VrState:
     return {"cvss": assess(result.value, claimed_severity=facts.claimed_severity)}
 
 
-async def code_locate(state: VrState) -> VrState:
-    """Stub: no code locations."""
-    return {"code_locations": []}
+async def code_locate(state: VrState, config: RunnableConfig) -> VrState:
+    """Point at the VAmPI code at fault: the code index when RAG is on, the file list when it is off (§6.7)."""
+    facts = state.get("facts")
+    screening = state.get("screening")
+    if facts is None:
+        raise MissingCodeLocateInput("facts")
+    if screening is None:
+        raise MissingCodeLocateInput("screening")
+    operations = mapped_operations(screening)
+    if state.get("rag_enabled", False):
+        found = await locate_with_code(store_from(config), facts, operations)
+    else:
+        found = await locate_without_code(facts, operations)
+    return {"code_locations": found}
+
+
+def mapped_operations(screening: Screening) -> list[dict[str, Any]]:
+    """The operations screening mapped, without repeats, as the prompt lists them."""
+    listed: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for mapping in screening.mappings:
+        operation_id = mapping.operation_id
+        if operation_id is None or operation_id in seen:
+            continue
+        seen.add(operation_id)
+        listed.append(
+            {
+                "operation_id": operation_id,
+                "method": mapping.claimed_method,
+                "path": mapping.claimed_path,
+            }
+        )
+    return listed
+
+
+async def locate_with_code(
+    store: RagStore, facts: ReportFacts, operations: list[dict[str, Any]]
+) -> list[CodeLocation]:
+    """The handler chunks for the mapped operations plus related search hits, ranked by the small tier."""
+    candidates: dict[str, Hit] = {}
+    handlers: list[Hit] = []
+    for operation in operations:
+        operation_id = operation["operation_id"]
+        for hit in await store.get_by_filter(CODE, {"operation_id": operation_id}):
+            handlers.append(hit)
+            candidates[hit.chunk_id] = hit
+    query = facts.facts_text or facts.claimed_impact
+    if handlers:
+        query = f"{query}\n\n{handlers[0].payload[:MAX_QUERY_SOURCE_CHARS]}"
+    related = await store.search(
+        CODE,
+        query,
+        k=store.collections[CODE].k,
+        exclude_ids=set(candidates),
+    )
+    for hit in related:
+        candidates[hit.chunk_id] = hit
+    if not candidates:
+        return []
+    result = await structured(
+        "small",
+        CodeLocateOut,
+        system=load_prompt("code_locate"),
+        user=build_code_message(facts, operations, list(candidates.values())),
+        node="code_locate",
+    )
+    emit_llm_call("code_locate", "small", result)
+    return without_unknown_chunks(result.value.locations, candidates)
+
+
+async def locate_without_code(
+    facts: ReportFacts, operations: list[dict[str, Any]]
+) -> list[CodeLocation]:
+    """The file list only, then an AST lookup for the lines of the functions the model names."""
+    root = Path(settings.VAMPI_DIR)
+    files = code_files(root)
+    if not files:
+        return []
+    result = await structured(
+        "small",
+        CodeLocateNoRagOut,
+        system=load_prompt("code_locate"),
+        user=build_file_message(facts, operations, files),
+        node="code_locate",
+    )
+    emit_llm_call("code_locate", "small", result)
+    return with_ast_lines(result.value.locations, root, set(files))
+
+
+def build_code_message(
+    facts: ReportFacts, operations: list[dict[str, Any]], candidates: list[Hit]
+) -> str:
+    """The human message with the operations, the code chunks and their ids, and the facts."""
+    chunks = [
+        {
+            "chunk_id": hit.chunk_id,
+            "file": hit.metadata.get("file"),
+            "function": hit.metadata.get("qualname"),
+            "kind": hit.metadata.get("kind"),
+            "start_line": hit.metadata.get("start_line"),
+            "end_line": hit.metadata.get("end_line"),
+            "source": hit.payload,
+        }
+        for hit in candidates
+    ]
+    return _code_message(
+        facts, operations, f"<code_chunks>{json.dumps(chunks)}</code_chunks>"
+    )
+
+
+def build_file_message(
+    facts: ReportFacts, operations: list[dict[str, Any]], files: list[str]
+) -> str:
+    """The human message with the file list instead of chunks, for RAG off."""
+    return _code_message(
+        facts, operations, f"<file_list>{json.dumps(files)}</file_list>"
+    )
+
+
+def _code_message(
+    facts: ReportFacts, operations: list[dict[str, Any]], block: str
+) -> str:
+    return (
+        f"<operations>{json.dumps(operations)}</operations>\n"
+        f"{block}\n"
+        f"<report_facts>{facts.model_dump_json()}</report_facts>"
+    )
 
 
 def final_attempt(
