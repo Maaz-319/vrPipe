@@ -1229,7 +1229,7 @@ No raw report text (it's untrusted). No em dashes.
 ### 18.6 Prompt files (`backend/app/agent/prompts/<node>.md`)
 Static system prompts with these headings, in order: `# Role`, `# Task`, `# Rules`, `# Output`. No templating. Code builds the human message:
 ```
-<report_facts>…</report_facts>          # or <report untrusted="true">…</report> for intake
+<report_facts>…</report_facts>          # or <untrusted_report>…</untrusted_report> for intake
 <reference source="playbook" id="…">…</reference>
 <runner_result attempt="2">…</runner_result>
 ```

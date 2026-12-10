@@ -157,7 +157,7 @@ def test_route_after_review_routing_ends_in_eval_mode() -> None:
     assert routing.route_after_review_routing(state, config) == END
 
 
-@pytest.mark.usefixtures("offline_reproduction")
+@pytest.mark.usefixtures("offline_reproduction", "offline_intake_screening")
 @pytest.mark.parametrize(
     ("eval_mode", "last_node"), [(True, "review_routing"), (False, "auto_close")]
 )

@@ -9,7 +9,7 @@ from langchain_core.outputs import ChatResult
 from pydantic import Field
 
 from app.agent.nodes.reproduction import run_reproduction
-from app.agent.openapi_index import OpenApiOperation
+from app.agent.openapi_index import OpenApiOperation, path_matches
 from app.agent.schemas.domain import (
     ClaimCheck,
     EndpointMapping,
@@ -32,7 +32,6 @@ from app.agent.tools.exploitspec import (
     classify,
     compute_repro_outcome,
     oracle_matches_operation,
-    path_matches,
 )
 from app.runner_client import FakeRunner, FakeScenario
 
