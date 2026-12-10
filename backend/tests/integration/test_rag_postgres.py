@@ -18,6 +18,7 @@ from app.agent.tools.playbook import find_playbook_sections
 from app.main import create_app
 from app.rag.chunkers import MarkdownSectionChunker, WholeDocChunker
 from app.rag.embeddings import EMBEDDING_DIMENSIONS
+from app.rag.history import update_history
 from app.rag.loaders import FileLoader
 from app.rag.pipeline import ChunkIngestPipeline
 from app.rag.retriever import FixedDataRetriever
@@ -408,10 +409,11 @@ async def test_dup_check_keeps_one_history_row_per_report(
     database: tuple[AsyncEngine, str],
 ) -> None:
     engine, schema = database
+    embedder = SyntheticEmbeddings()
     store = PostgresVectorStore(
         engine,
         {HISTORY: HISTORY_CONFIG},
-        SyntheticEmbeddings(),
+        embedder,
         "synthetic",
         schema=schema,
     )
@@ -444,3 +446,15 @@ async def test_dup_check_keeps_one_history_row_per_report(
         "verdict": None,
         "status": "processing",
     }
+
+    embedded = len(embedder.embedded_documents)
+    assert await update_history(store, "VR-0042", {"verdict": "confirmed_fix_verified"})
+    assert await update_history(store, "VR-0042", {"status": "awaiting_review"})
+    assert not await update_history(store, "VR-9999", {"status": "auto_closed"})
+    [updated] = await store.get_by_filter(HISTORY, {"report_id": "VR-0042"})
+    assert updated.metadata == hit.metadata | {
+        "verdict": "confirmed_fix_verified",
+        "status": "awaiting_review",
+    }
+    assert updated.payload == hit.payload
+    assert len(embedder.embedded_documents) == embedded

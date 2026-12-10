@@ -13,6 +13,7 @@ from app.agent.schemas.enums import Status
 from app.agent.state import VrState
 from app.config import settings
 from app.db import repo
+from app.rag.history import update_history
 from app.rag.runtime import STORE_CONFIG_KEY, RagStore
 from app.runner_client import Runner
 from app.services import reports
@@ -63,8 +64,35 @@ class JobRunner:
                 "report_md": report.original_md,
                 "rag_enabled": settings.RAG_ENABLED,
             }
-            await reports.set_status(session, self.events, report_id, "processing")
+            await self.set_status(session, report_id, "processing")
         self._start(report_id, graph_input)
+
+    async def set_status(
+        self,
+        session: AsyncSession,
+        report_id: str,
+        to: Status,
+        *,
+        node: str | None = None,
+        error: str | None = None,
+        clear_error: bool = False,
+    ) -> None:
+        """Change the report's status, then mirror it onto its history row if it has one."""
+        await reports.set_status(
+            session,
+            self.events,
+            report_id,
+            to,
+            node=node,
+            error=error,
+            clear_error=clear_error,
+        )
+        if self.store is None:
+            return
+        try:
+            await update_history(self.store, report_id, {"status": to})
+        except Exception:
+            logger.exception("report %s: history status update failed", report_id)
 
     def resume(self, report_id: str) -> None:
         """Continue a report from its last checkpoint. The caller makes sure its status is `processing`."""
@@ -142,9 +170,7 @@ class JobRunner:
     ) -> None:
         async with self.session_maker() as session:
             if INTERRUPT_KEY in chunk:
-                await reports.set_status(
-                    session, self.events, report_id, "awaiting_review"
-                )
+                await self.set_status(session, report_id, "awaiting_review")
                 return
             for update in chunk.values():
                 if update:
@@ -153,9 +179,7 @@ class JobRunner:
             for node in chunk:
                 to = run.pending_status.pop(node, None)
                 if to is not None:
-                    await reports.set_status(
-                        session, self.events, report_id, to, node=node
-                    )
+                    await self.set_status(session, report_id, to, node=node)
 
     async def _fail(self, report_id: str, node: str, message: str) -> None:
         async with self.session_maker() as session:
@@ -166,6 +190,6 @@ class JobRunner:
                 node,
                 {"node": node, "message": message, "retryable": True},
             )
-            await reports.set_status(
-                session, self.events, report_id, "failed", node=node, error=message
+            await self.set_status(
+                session, report_id, "failed", node=node, error=message
             )

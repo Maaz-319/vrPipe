@@ -122,7 +122,8 @@ async def test_stub_graph_writes_stage_and_status_events(
     assert Counter(started) == Counter(finished)
     assert "auto_close" in started
     [history] = await rag_store.get_by_filter(HISTORY, {"report_id": "VR-7001"})
-    assert history.metadata["status"] == "processing"
+    assert history.metadata["status"] == "auto_closed"
+    assert history.metadata["verdict"] is not None
     async with session_maker() as session:
         report = await repo.get_report(session, "VR-7001")
     assert report is not None

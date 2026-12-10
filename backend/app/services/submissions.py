@@ -44,8 +44,6 @@ async def retry_report(
             f"Report {report_id} is {report.status}, not failed",
             report_id=report_id,
         )
-    await reports.set_status(
-        session, jobs.events, report_id, "processing", clear_error=True
-    )
+    await jobs.set_status(session, report_id, "processing", clear_error=True)
     jobs.resume(report_id)
     return ReportStatusResponse(id=report_id, status="processing")
