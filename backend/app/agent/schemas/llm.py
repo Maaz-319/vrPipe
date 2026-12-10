@@ -4,11 +4,14 @@ from pydantic import BaseModel, Field
 
 from app.agent.schemas.enums import (
     CodeRole,
+    Confidence,
     HttpMethod,
     NeedsInfoReason,
     OutOfScopeReason,
     RequiredRole,
     ScreeningDecision,
+    Severity,
+    Verdict,
     VulnClass,
 )
 
@@ -204,3 +207,22 @@ class SummaryOut(BaseModel):
     recommended_next_action: str = Field(
         description="What the maintainer should do next"
     )
+
+
+class BaselineOut(BaseModel):
+    verdict: Verdict = Field(description="Verdict for the report")
+    confidence: Confidence = Field(description="How sure you are of the verdict")
+    vuln_class: VulnClass = Field(
+        description="Vulnerability class that best fits the report, other if none fits"
+    )
+    operation_ids: list[str] = Field(
+        max_length=5,
+        description="operationIds from the OpenAPI spec the report is about",
+    )
+    methods: list[HttpMethod] = Field(
+        max_length=5, description="HTTP methods of those operations"
+    )
+    severity: Severity = Field(
+        description="Severity band if the claim is real, else none"
+    )
+    reason: str = Field(description="Two or three sentences explaining the verdict")
