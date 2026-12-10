@@ -129,6 +129,10 @@ class PostgresVectorStore:
                 ),
             )
 
+    @property
+    def collections(self) -> Mapping[str, CollectionConfig]:
+        return self._collections
+
     def _require_model_identity(self) -> None:
         if self._embeddings.model_name != self._model:
             raise ValueError(

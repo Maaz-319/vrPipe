@@ -2,6 +2,7 @@ import socket
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import LiteralString
+from uuid import uuid4
 
 import psycopg
 import pytest
@@ -9,10 +10,14 @@ from alembic import command
 from alembic.config import Config
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from sqlalchemy.engine import make_url
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
+from sqlalchemy.schema import CreateSchema, DropSchema
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.config import settings
+from app.rag.embeddings import EMBEDDING_DIMENSIONS, NamedEmbeddings
+from app.rag.stores import PostgresVectorStore
+from tests.conftest import SYNTHETIC_MODEL, synthetic_collections
 
 TEST_DB = "vrpipe_test"
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
@@ -101,3 +106,56 @@ async def saver() -> AsyncIterator[AsyncPostgresSaver]:
     run_sql(
         "DROP TABLE checkpoints, checkpoint_blobs, checkpoint_writes, checkpoint_migrations"
     )
+
+
+class SyntheticEmbeddings(NamedEmbeddings):
+    def __init__(self, model_name: str = "synthetic") -> None:
+        self._model_name = model_name
+        self.embedded_documents: list[str] = []
+
+    @property
+    def model_name(self) -> str:
+        return self._model_name
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        self.embedded_documents.extend(texts)
+        return [self.embed_query(item) for item in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        vector = [0.0] * EMBEDDING_DIMENSIONS
+        if text != "zero":
+            vector[0 if "garden" in text else 1] = 1.0
+        return vector
+
+
+@pytest.fixture
+async def database() -> AsyncIterator[tuple[AsyncEngine, str]]:
+    engine = create_async_engine(settings.sqlalchemy_url)
+    schema = f"rag_test_{uuid4().hex}"
+    try:
+        async with engine.begin() as connection:
+            await connection.execute(CreateSchema(schema))
+        try:
+            yield engine, schema
+        finally:
+            async with engine.begin() as connection:
+                await connection.execute(DropSchema(schema, cascade=True))
+    finally:
+        await engine.dispose()
+
+
+@pytest.fixture
+async def rag_store(
+    database: tuple[AsyncEngine, str],
+) -> PostgresVectorStore:
+    """All four collections in a throwaway schema, embedded with the synthetic model."""
+    engine, schema = database
+    store = PostgresVectorStore(
+        engine,
+        synthetic_collections(),
+        SyntheticEmbeddings(),
+        SYNTHETIC_MODEL,
+        schema=schema,
+    )
+    await store.initialize()
+    return store

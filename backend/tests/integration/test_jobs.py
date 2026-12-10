@@ -15,6 +15,8 @@ from app.agent.state import VrState
 from app.config import settings
 from app.db import repo
 from app.db.models import Report
+from app.rag.stores import PostgresVectorStore
+from app.rag.types import HISTORY
 from app.runner_client import FakeRunner
 from app.schemas.events import ReportEvent
 from app.services.events import EventBus
@@ -89,11 +91,17 @@ async def _collect(events: EventBus, report_id: str) -> list[ReportEvent]:
 
 
 async def test_stub_graph_writes_stage_and_status_events(
-    session_maker: async_sessionmaker[AsyncSession], saver: AsyncPostgresSaver
+    session_maker: async_sessionmaker[AsyncSession],
+    saver: AsyncPostgresSaver,
+    rag_store: PostgresVectorStore,
 ) -> None:
     await _new_report(session_maker, "VR-7001")
     runner = JobRunner(
-        build_graph(saver), EventBus(session_maker), session_maker, FakeRunner()
+        build_graph(saver),
+        EventBus(session_maker),
+        session_maker,
+        FakeRunner(),
+        rag_store,
     )
     await runner.submit("VR-7001")
     await runner.tasks["VR-7001"]
@@ -113,6 +121,8 @@ async def test_stub_graph_writes_stage_and_status_events(
     finished = [node for kind, node in stage_events if kind == "stage_finished"]
     assert Counter(started) == Counter(finished)
     assert "auto_close" in started
+    [history] = await rag_store.get_by_filter(HISTORY, {"report_id": "VR-7001"})
+    assert history.metadata["status"] == "processing"
     async with session_maker() as session:
         report = await repo.get_report(session, "VR-7001")
     assert report is not None

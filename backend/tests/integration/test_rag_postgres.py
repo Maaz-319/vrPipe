@@ -1,7 +1,6 @@
 import asyncio
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import Iterable
 from pathlib import Path
-from uuid import uuid4
 
 import httpx
 import pytest
@@ -9,42 +8,26 @@ from langchain_postgres import PGEngine, PGVectorStore
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import CheckConstraint, Column, MetaData, Table
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
-from sqlalchemy.schema import AddConstraint, CreateSchema, DropSchema
+from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.schema import AddConstraint
 
+from app.agent.nodes.dup_check import run_dup_check
+from app.agent.schemas.domain import Screening
+from app.agent.state import VrState
 from app.agent.tools.playbook import find_playbook_sections
-from app.config import settings
 from app.main import create_app
 from app.rag.chunkers import MarkdownSectionChunker, WholeDocChunker
-from app.rag.embeddings import EMBEDDING_DIMENSIONS, NamedEmbeddings
+from app.rag.embeddings import EMBEDDING_DIMENSIONS
 from app.rag.loaders import FileLoader
 from app.rag.pipeline import ChunkIngestPipeline
 from app.rag.retriever import FixedDataRetriever
 from app.rag.stores import PostgresVectorStore
-from app.rag.types import PLAYBOOK, CollectionConfig, SourceDoc
+from app.rag.types import HISTORY, PLAYBOOK, CollectionConfig, SourceDoc
 from app.runner_client import RunnerClient
+from tests.integration.conftest import SyntheticEmbeddings
+from tests.unit.test_rag_history import FACTS, HISTORY_CONFIG, MAPPINGS
 
 pytestmark = pytest.mark.integration
-
-
-class SyntheticEmbeddings(NamedEmbeddings):
-    def __init__(self, model_name: str = "synthetic") -> None:
-        self._model_name = model_name
-        self.embedded_documents: list[str] = []
-
-    @property
-    def model_name(self) -> str:
-        return self._model_name
-
-    def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        self.embedded_documents.extend(texts)
-        return [self.embed_query(item) for item in texts]
-
-    def embed_query(self, text: str) -> list[float]:
-        vector = [0.0] * EMBEDDING_DIMENSIONS
-        if text != "zero":
-            vector[0 if "garden" in text else 1] = 1.0
-        return vector
 
 
 class NoteLoader:
@@ -53,22 +36,6 @@ class NoteLoader:
 
     def load(self) -> Iterable[SourceDoc]:
         return self.documents
-
-
-@pytest.fixture
-async def database() -> AsyncIterator[tuple[AsyncEngine, str]]:
-    engine = create_async_engine(settings.sqlalchemy_url)
-    schema = f"rag_test_{uuid4().hex}"
-    try:
-        async with engine.begin() as connection:
-            await connection.execute(CreateSchema(schema))
-        try:
-            yield engine, schema
-        finally:
-            async with engine.begin() as connection:
-                await connection.execute(DropSchema(schema, cascade=True))
-    finally:
-        await engine.dispose()
 
 
 def _config(model: str, loader: NoteLoader | None = None) -> CollectionConfig:
@@ -435,3 +402,45 @@ async def test_playbook_class_filter_returns_all_bola_sections(
         "example_spec",
     ]
     assert {hit.metadata["vuln_class"] for hit in hits} == {"bola"}
+
+
+async def test_dup_check_keeps_one_history_row_per_report(
+    database: tuple[AsyncEngine, str],
+) -> None:
+    engine, schema = database
+    store = PostgresVectorStore(
+        engine,
+        {HISTORY: HISTORY_CONFIG},
+        SyntheticEmbeddings(),
+        "synthetic",
+        schema=schema,
+    )
+    await store.initialize()
+    screening = Screening(
+        decision="testable",
+        out_of_scope_reason=None,
+        needs_info_reason=None,
+        reason="Clear report",
+        mappings=MAPPINGS,
+        decided_by="rule",
+    )
+    state: VrState = {
+        "report_id": "VR-0042",
+        "source": "app",
+        "facts": FACTS,
+        "screening": screening,
+    }
+    await run_dup_check(state, store, HISTORY_CONFIG)
+    await run_dup_check(state, store, HISTORY_CONFIG)
+
+    [hit] = await store.get_by_filter(HISTORY, {"report_id": "VR-0042"})
+    assert hit.chunk_id == "history:VR-0042:document"
+    assert hit.metadata == {
+        "report_id": "VR-0042",
+        "source": "app",
+        "vuln_class": "bola",
+        "operation_ids": ["getItem"],
+        "methods": ["GET", "DELETE"],
+        "verdict": None,
+        "status": "processing",
+    }
