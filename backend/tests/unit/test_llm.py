@@ -1,49 +1,17 @@
-from collections.abc import Sequence
 from typing import Any
 from unittest.mock import patch
 
-import httpx2
 import pytest
-from langchain_core.callbacks import CallbackManagerForLLMRun
-from langchain_core.language_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
-from langchain_core.outputs import ChatResult
-from openai import BadRequestError
-from pydantic import BaseModel, Field
+from langchain_core.messages import AIMessage, ToolMessage
+from pydantic import BaseModel
 
 from app.agent.llm import StructuredOutputError, structured
+from tests.conftest import ToolCallingFake
 
 
 class Sample(BaseModel):
     title: str
     count: int
-
-
-class ToolCallingFake(GenericFakeChatModel):
-    seen: list[list[BaseMessage]] = Field(default_factory=list)
-    rejections: int = 0
-
-    def bind_tools(self, tools: Sequence[Any], **kwargs: Any) -> "ToolCallingFake":
-        return self
-
-    def _generate(
-        self,
-        messages: list[BaseMessage],
-        stop: list[str] | None = None,
-        run_manager: CallbackManagerForLLMRun | None = None,
-        **kwargs: Any,
-    ) -> ChatResult:
-        self.seen.append(list(messages))
-        if self.rejections:
-            self.rejections -= 1
-            raise BadRequestError(
-                "Error code: 400 - tool call validation failed: missing properties",
-                response=httpx2.Response(
-                    400, request=httpx2.Request("POST", "http://x")
-                ),
-                body=None,
-            )
-        return super()._generate(messages, stop, run_manager, **kwargs)
 
 
 def _answer(args: dict[str, Any], call_id: str) -> AIMessage:
