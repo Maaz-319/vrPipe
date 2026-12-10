@@ -90,12 +90,13 @@ async def count_reports(
     )
 
 
-async def list_report_ids_by_status(session: AsyncSession, status: Status) -> list[str]:
-    rows = await session.exec(
-        select(Report.id)
-        .where(Report.status == status)
-        .order_by(col(Report.created_at))
-    )
+async def list_report_ids_by_status(
+    session: AsyncSession, status: Status, *, exclude_source: ReportSource | None = None
+) -> list[str]:
+    query = select(Report.id).where(Report.status == status)
+    if exclude_source is not None:
+        query = query.where(Report.source != exclude_source)
+    rows = await session.exec(query.order_by(col(Report.created_at)))
     return list(rows.all())
 
 

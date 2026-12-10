@@ -8,6 +8,7 @@ from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.agent.routing import EVAL_MODE_KEY
 from app.agent.sandbox import RUNNER_CONFIG_KEY, SandboxRunner
 from app.agent.schemas.enums import Status
 from app.agent.state import VrState
@@ -53,8 +54,19 @@ class JobRunner:
         self.semaphore = asyncio.Semaphore(settings.MAX_CONCURRENT_REPORTS)
         self.tasks: dict[str, asyncio.Task[None]] = {}
 
-    async def submit(self, report_id: str) -> None:
-        """Start a new report: set `processing` and run the graph from START."""
+    async def submit(
+        self,
+        report_id: str,
+        *,
+        eval_mode: bool = False,
+        rag_enabled: bool | None = None,
+        trace: RunnableConfig | None = None,
+    ) -> None:
+        """Start a new report: set `processing` and run the graph from START.
+
+        Eval runs pass `eval_mode` (stop after review routing), `rag_enabled` to override
+        the setting, and `trace` (run_id, tags, metadata) for their LangSmith trace.
+        """
         async with self.session_maker() as session:
             report = await repo.get_report(session, report_id)
             if report is None:
@@ -63,10 +75,12 @@ class JobRunner:
                 "report_id": report.id,
                 "source": report.source,
                 "report_md": report.original_md,
-                "rag_enabled": settings.RAG_ENABLED,
+                "rag_enabled": settings.RAG_ENABLED
+                if rag_enabled is None
+                else rag_enabled,
             }
             await self.set_status(session, report_id, "processing")
-        self._start(report_id, graph_input)
+        self._start(report_id, graph_input, eval_mode=eval_mode, trace=trace)
 
     async def set_status(
         self,
@@ -100,9 +114,11 @@ class JobRunner:
         self._start(report_id, None)
 
     async def recover(self) -> None:
-        """Resume every report that was still `processing` when the backend stopped."""
+        """Resume every report that was still `processing` when the backend stopped. Eval reports are left to the eval script."""
         async with self.session_maker() as session:
-            report_ids = await repo.list_report_ids_by_status(session, "processing")
+            report_ids = await repo.list_report_ids_by_status(
+                session, "processing", exclude_source="eval"
+            )
         for report_id in report_ids:
             logger.info("resuming %s", report_id)
             self.resume(report_id)
@@ -114,21 +130,42 @@ class JobRunner:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    def _start(self, report_id: str, graph_input: VrState | None) -> None:
+    async def wait(self, report_id: str) -> None:
+        """Wait until a running report's task ends. Returns at once if it is not running."""
+        task = self.tasks.get(report_id)
+        if task is not None:
+            await asyncio.gather(task, return_exceptions=True)
+
+    def _start(
+        self,
+        report_id: str,
+        graph_input: VrState | None,
+        *,
+        eval_mode: bool = False,
+        trace: RunnableConfig | None = None,
+    ) -> None:
         if report_id in self.tasks:
             raise RuntimeError(f"report {report_id} is already running")
-        task = asyncio.create_task(self._run(report_id, graph_input))
+        task = asyncio.create_task(self._run(report_id, graph_input, eval_mode, trace))
         self.tasks[report_id] = task
         task.add_done_callback(lambda _: self.tasks.pop(report_id, None))
 
-    async def _run(self, report_id: str, graph_input: VrState | None) -> None:
+    async def _run(
+        self,
+        report_id: str,
+        graph_input: VrState | None,
+        eval_mode: bool = False,
+        trace: RunnableConfig | None = None,
+    ) -> None:
         config: RunnableConfig = {
+            **(trace or {}),
             "configurable": {
                 "thread_id": report_id,
                 RUNNER_CONFIG_KEY: self.runner,
                 STORE_CONFIG_KEY: self.store,
                 SESSION_MAKER_CONFIG_KEY: self.session_maker,
-            }
+                EVAL_MODE_KEY: eval_mode,
+            },
         }
         run = _RunState()
         deadline = asyncio.timeout(settings.REPORT_TIMEOUT_SECONDS)
