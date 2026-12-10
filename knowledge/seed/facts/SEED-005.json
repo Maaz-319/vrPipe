@@ -1,0 +1,28 @@
+{
+  "title": "CVE-2026-31337: account discovery through /users/v1/login responses",
+  "vuln_class": "user_enumeration",
+  "endpoints": [
+    {
+      "method": "POST",
+      "path": "/users/v1/login"
+    }
+  ],
+  "required_role": "anonymous",
+  "preconditions": [
+    "registered a throwaway account 'pebble_probe'"
+  ],
+  "steps": [
+    "registered a throwaway account pebble_probe (pebble_probe@example.com)",
+    "logged in as pebble_probe with a wrong password: message says the password is wrong for that username",
+    "logged in as pebble_probe_zz (not registered): message says the username does not exist",
+    "repeated with other names; the pattern held every time"
+  ],
+  "claimed_impact": "account discovery",
+  "expected_secure_behavior": "return the same error string, status and response shape for \"no such user\" and \"wrong password\"",
+  "claimed_severity": "Medium (my estimate)",
+  "claimed_cvss_vector": null,
+  "version_referenced": null,
+  "distinct_vulnerabilities": 1,
+  "facts_text": null,
+  "model": "openai/gpt-oss-20b"
+}

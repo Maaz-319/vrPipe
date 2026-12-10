@@ -1,0 +1,25 @@
+{
+  "title": "Anyone can read the secret of any book, no login needed",
+  "vuln_class": "bola",
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/books/v1/garden-notes-12"
+    }
+  ],
+  "required_role": "anonymous",
+  "preconditions": [],
+  "steps": [
+    "Pick any book title. Titles are easy to guess, they show up in the public book list.",
+    "Request it directly: curl -s http://vampi.example.test/books/v1/garden-notes-12",
+    "The response contains the book title, the owner and the secret text, even though I am not the owner of that book."
+  ],
+  "claimed_impact": "any visitor can read every user's private book secret.",
+  "expected_secure_behavior": "the endpoint should only return a book's secret to its owner, and should reject requests without a valid session.",
+  "claimed_severity": "critical",
+  "claimed_cvss_vector": null,
+  "version_referenced": null,
+  "distinct_vulnerabilities": 1,
+  "facts_text": null,
+  "model": "openai/gpt-oss-20b"
+}

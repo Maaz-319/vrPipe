@@ -1,0 +1,25 @@
+{
+  "title": "Registration accepts a \"role\" field and makes the new user an admin",
+  "vuln_class": "mass_assignment",
+  "endpoints": [
+    {
+      "method": "POST",
+      "path": "/users/v1/register"
+    }
+  ],
+  "required_role": "anonymous",
+  "preconditions": [],
+  "steps": [
+    "Send a POST request to /users/v1/register with a JSON body containing username, password, email, and role set to 'admin'.",
+    "Receive a success response and the account is created with admin rights.",
+    "Use the new admin account to delete other users and change any data."
+  ],
+  "claimed_impact": "complete takeover of the application by an unauthenticated attacker.",
+  "expected_secure_behavior": "the server should ignore role (or any privilege field) sent by the client and always create normal users.",
+  "claimed_severity": "CVSS 10.0",
+  "claimed_cvss_vector": null,
+  "version_referenced": null,
+  "distinct_vulnerabilities": 1,
+  "facts_text": null,
+  "model": "openai/gpt-oss-20b"
+}

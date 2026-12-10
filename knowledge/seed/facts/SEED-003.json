@@ -1,0 +1,27 @@
+{
+  "title": "Username lookup ignores everything after a SQL comment",
+  "vuln_class": "sqli",
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/users/v1/{username}"
+    }
+  ],
+  "required_role": "anonymous",
+  "preconditions": [
+    "No authentication required."
+  ],
+  "steps": [
+    "GET /users/v1/alice_demo",
+    "GET /users/v1/alice_demo'--",
+    "GET /users/v1/alice_demo'xyz"
+  ],
+  "claimed_impact": "Read access to the whole database, including password hashes.",
+  "expected_secure_behavior": "Bind the username as a query parameter instead of concatenating it into SQL.",
+  "claimed_severity": "high",
+  "claimed_cvss_vector": null,
+  "version_referenced": null,
+  "distinct_vulnerabilities": 1,
+  "facts_text": null,
+  "model": "openai/gpt-oss-20b"
+}

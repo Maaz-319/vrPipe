@@ -1,0 +1,27 @@
+{
+  "title": "Login error messages reveal which usernames exist",
+  "vuln_class": "user_enumeration",
+  "endpoints": [
+    {
+      "method": "POST",
+      "path": "/users/v1/login"
+    }
+  ],
+  "required_role": "anonymous",
+  "preconditions": [],
+  "steps": [
+    "Send a POST request to /users/v1/login with username \"no_such_person_77\" and password \"whatever1\".",
+    "Observe the response message \"Username does not exist\" and HTTP 200 status.",
+    "Send a POST request to /users/v1/login with username \"maple_tester\" and password \"whatever1\".",
+    "Observe the response message \"Password is not correct for the given username.\" and HTTP 200 status.",
+    "Compare the two messages to determine if the username exists."
+  ],
+  "claimed_impact": "Determine whether a username exists (user enumeration)",
+  "expected_secure_behavior": "Return a generic error message such as \"Username or password incorrect\" for both unknown usernames and wrong passwords, without revealing which part failed.",
+  "claimed_severity": null,
+  "claimed_cvss_vector": null,
+  "version_referenced": null,
+  "distinct_vulnerabilities": 1,
+  "facts_text": null,
+  "model": "openai/gpt-oss-20b"
+}
