@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, RootModel
 
 from app.agent.schemas.domain import Routing
 from app.agent.schemas.enums import (
@@ -191,3 +191,7 @@ ReportEvent = Annotated[
     | ErrorEvent,
     Field(discriminator="kind"),
 ]
+
+
+class ReportEventEnvelope(RootModel[ReportEvent]):
+    pass
