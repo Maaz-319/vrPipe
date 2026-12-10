@@ -68,23 +68,35 @@ docker compose up --build
 
 The backend runs database migrations on start.
 
-### 5. Build the RAG indexes
+### 5. Load the seed history
 
-Run once after the first start, and again when `knowledge/` or the VAmPI code changes:
+```bash
+docker compose exec backend python -m app.seed
+```
+
+This loads the 10 past reports from `knowledge/seed/` (`SEED-001` to `SEED-010`) into the database, with their 2 saved specs, and indexes them into the `history` and `saved_specs` RAG collections. Duplicate and "already covered" checks match new reports against these.
+
+It is safe to run again. A second run prints `added 0, updated 0` for both collections. Run it again after you change anything in `knowledge/seed/`, or after `docker compose down -v`.
+
+If the folder has a bad entry, it stops with `Seed load failed, nothing was written` and lists the problems.
+
+### 6. Build the RAG indexes
+
+Run once after the first start, and again when `knowledge/playbook/` or the VAmPI code changes:
 
 ```bash
 docker compose exec backend python -m app.rag.index --all
 ```
 
-Add `--rebuild` to drop and re-embed everything.
+Add `--rebuild` to drop and re-embed the playbook and code. It doesn't touch the seed collections; step 5 keeps those up to date.
 
-### 6. Check it works
+### 7. Check it works
 
 ```bash
 curl http://localhost:8000/api/health
 ```
 
-Every part should report `ok`. If `omniroute` shows `error`, OmniRoute isn't running or isn't reachable at `OMNIROUTE_BASE_URL`. If `rag` shows `stale`, run step 5 again.
+Every part should report `ok`. If `omniroute` shows `error`, OmniRoute isn't running or isn't reachable at `OMNIROUTE_BASE_URL`. If `rag` shows `stale`, run step 6 again.
 
 ## Day-to-day commands
 
@@ -110,7 +122,11 @@ docker compose exec backend alembic revision --autogenerate -m "Describe the cha
 
 ### Runner (inside `runner/`)
 
-Same commands as the backend.
+Same commands as the backend. The runner integration tests run in their own container against both VAmPI targets:
+
+```bash
+docker compose --profile test run --rm runner-tests
+```
 
 ### Frontend (inside `frontend/`)
 
@@ -134,10 +150,12 @@ docker compose build <service>
 docker compose up -d
 ```
 
+Backend code is baked into the image, so rebuild `backend` after pulling backend changes. `knowledge/` and `targets/vampi/` are mounted, so content changes there only need steps 5 or 6 again.
+
 ### Stop
 
 ```bash
 docker compose down
 ```
 
-Add `-v` to also delete the database and the embedding cache.
+Add `-v` to also delete the database and the embedding cache. After that, run setup steps 5 and 6 again.
