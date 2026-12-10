@@ -195,7 +195,10 @@ async def test_review_routing_needs_verdict() -> None:
 
 
 @pytest.mark.usefixtures(
-    "offline_reproduction", "offline_intake_screening", "offline_review_all"
+    "offline_reproduction",
+    "offline_intake_screening",
+    "offline_summary",
+    "offline_review_all",
 )
 @pytest.mark.parametrize(
     ("eval_mode", "last_node"), [(True, "review_routing"), (False, "auto_close")]

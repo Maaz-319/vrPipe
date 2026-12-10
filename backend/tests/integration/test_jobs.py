@@ -25,7 +25,9 @@ from app.services.settings import REVIEW_ALL
 
 pytestmark = [
     pytest.mark.integration,
-    pytest.mark.usefixtures("offline_reproduction", "offline_intake_screening"),
+    pytest.mark.usefixtures(
+        "offline_reproduction", "offline_intake_screening", "offline_summary"
+    ),
 ]
 
 STAGE_KINDS = ("stage_started", "stage_finished")
