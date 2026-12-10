@@ -39,6 +39,8 @@ target-version = "py312"
 known-third-party = ["alembic"]
 
 [tool.pyright]
+include = [".", "../evals"]
+extraPaths = ["../evals"]
 pythonVersion = "3.12"
 venvPath = "."
 venv = ".venv"
@@ -48,7 +50,7 @@ typeCheckingMode = "standard"
 package = false
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
+pythonpath = [".", "../evals"]
 testpaths = ["tests"]
 markers = ["integration: needs real services from docker compose up"]
 asyncio_mode = "auto"

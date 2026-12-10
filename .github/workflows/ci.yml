@@ -30,6 +30,7 @@ jobs:
           filters: |
             backend:
               - 'backend/**'
+              - 'evals/**/*.py'
             runner:
               - 'runner/**'
             frontend:
@@ -68,8 +69,8 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --frozen
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
+      - run: uv run ruff check . ../evals
+      - run: uv run ruff format --check . ../evals
       - run: uv run pyright
       - name: pytest (exit 5 = no tests yet)
         run: uv run pytest -m "not integration" || [ $? -eq 5 ]
