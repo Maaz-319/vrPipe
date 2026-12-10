@@ -13,6 +13,7 @@ from app.agent.schemas.enums import Status
 from app.agent.state import VrState
 from app.config import settings
 from app.db import repo
+from app.rag.runtime import STORE_CONFIG_KEY, RagStore
 from app.runner_client import Runner
 from app.services import reports
 from app.services.events import EventBus
@@ -40,11 +41,13 @@ class JobRunner:
         events: EventBus,
         session_maker: async_sessionmaker[AsyncSession],
         runner: Runner,
+        store: RagStore | None = None,
     ) -> None:
         self.graph = graph
         self.events = events
         self.session_maker = session_maker
         self.runner = SandboxRunner(runner)
+        self.store = store
         self.semaphore = asyncio.Semaphore(settings.MAX_CONCURRENT_REPORTS)
         self.tasks: dict[str, asyncio.Task[None]] = {}
 
@@ -91,7 +94,11 @@ class JobRunner:
 
     async def _run(self, report_id: str, graph_input: VrState | None) -> None:
         config: RunnableConfig = {
-            "configurable": {"thread_id": report_id, RUNNER_CONFIG_KEY: self.runner}
+            "configurable": {
+                "thread_id": report_id,
+                RUNNER_CONFIG_KEY: self.runner,
+                STORE_CONFIG_KEY: self.store,
+            }
         }
         run = _RunState()
         deadline = asyncio.timeout(settings.REPORT_TIMEOUT_SECONDS)

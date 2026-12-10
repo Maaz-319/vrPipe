@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator, Iterable
+from pathlib import Path
 from uuid import uuid4
 
 import httpx
@@ -11,14 +12,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.schema import AddConstraint, CreateSchema, DropSchema
 
+from app.agent.tools.playbook import find_playbook_sections
 from app.config import settings
 from app.main import create_app
-from app.rag.chunkers import WholeDocChunker
+from app.rag.chunkers import MarkdownSectionChunker, WholeDocChunker
 from app.rag.embeddings import EMBEDDING_DIMENSIONS, NamedEmbeddings
+from app.rag.loaders import FileLoader
 from app.rag.pipeline import ChunkIngestPipeline
 from app.rag.retriever import FixedDataRetriever
 from app.rag.stores import PostgresVectorStore
-from app.rag.types import CollectionConfig, SourceDoc
+from app.rag.types import PLAYBOOK, CollectionConfig, SourceDoc
 from app.runner_client import RunnerClient
 
 pytestmark = pytest.mark.integration
@@ -403,3 +406,32 @@ async def test_search_filters_model_changes_during_query_embedding(
     hits = await search
     assert [hit.payload for hit in hits] == [notes[0].text]
     assert await store.mismatched_collections() == ["notes"]
+
+
+async def test_playbook_class_filter_returns_all_bola_sections(
+    database: tuple[AsyncEngine, str],
+) -> None:
+    engine, schema = database
+    playbook_dir = Path(__file__).resolve().parents[3] / "knowledge" / "playbook"
+    cfg = CollectionConfig(
+        name=PLAYBOOK,
+        loader=FileLoader(playbook_dir, "*.md"),
+        chunker=MarkdownSectionChunker("synthetic", level=2),
+        required_metadata={"vuln_class", "section"},
+        k=4,
+        min_score=0.30,
+        prune_missing=True,
+    )
+    store = PostgresVectorStore(
+        engine, {PLAYBOOK: cfg}, SyntheticEmbeddings(), "synthetic", schema=schema
+    )
+    await store.initialize()
+    await ChunkIngestPipeline(store).ingest(cfg)
+    hits = await find_playbook_sections(store, "read another user's data", "bola")
+    assert [hit.metadata["section"] for hit in hits] == [
+        "description",
+        "attack_pattern",
+        "oracle_pattern",
+        "example_spec",
+    ]
+    assert {hit.metadata["vuln_class"] for hit in hits} == {"bola"}
