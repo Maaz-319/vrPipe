@@ -1,0 +1,129 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+
+import { ReportFilters, type FilterKey } from "@/components/dashboard/report-filters";
+import { ReportsTable } from "@/components/dashboard/reports-table";
+import { StatsCards } from "@/components/dashboard/stats-cards";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { api, type ReportListItem } from "@/lib/api/client";
+import { isLabelKey, SEVERITY_LABELS, STATUS_LABELS, VERDICT_LABELS } from "@/lib/format";
+import { unwrap } from "@/lib/problem";
+
+const PAGE_SIZE = 20;
+const POLL_MS = 5000;
+
+function isRunning(items: ReportListItem[] | undefined): boolean {
+  return items?.some((item) => item.status === "uploaded" || item.status === "processing") ?? false;
+}
+
+export function Dashboard() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  const status = params.get("status");
+  const verdict = params.get("verdict");
+  const severity = params.get("severity");
+  const q = params.get("q");
+  const sort = params.get("sort") === "created_at" ? "created_at" : "-created_at";
+  const page = Math.max(1, Number(params.get("page")) || 1);
+
+  const query = {
+    status: status && isLabelKey(STATUS_LABELS, status) ? status : undefined,
+    verdict: verdict && isLabelKey(VERDICT_LABELS, verdict) ? verdict : undefined,
+    severity: severity && isLabelKey(SEVERITY_LABELS, severity) ? severity : undefined,
+    q: q ?? undefined,
+    sort,
+    limit: PAGE_SIZE,
+    offset: (page - 1) * PAGE_SIZE,
+  } as const;
+
+  const reports = useQuery({
+    queryKey: ["reports", query],
+    queryFn: async () => unwrap(await api().GET("/api/reports", { params: { query } })),
+    refetchInterval: (current) => (isRunning(current.state.data?.items) ? POLL_MS : false),
+  });
+  const live = isRunning(reports.data?.items);
+
+  const stats = useQuery({
+    queryKey: ["reports", "stats"],
+    queryFn: async () => unwrap(await api().GET("/api/reports/stats")),
+    refetchInterval: live ? POLL_MS : false,
+  });
+
+  const setParam = (key: FilterKey | "page", value: string | null) => {
+    const next = new URLSearchParams(params);
+    if (value === null) next.delete(key);
+    else next.set(key, value);
+    if (key !== "page") next.delete("page");
+    const search = next.toString();
+    router.replace(search ? `${pathname}?${search}` : pathname, { scroll: false });
+  };
+
+  const total = reports.data?.total ?? 0;
+  const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const filtered = Boolean(status || verdict || severity || q);
+
+  return (
+    <section className="flex flex-col gap-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">Dashboard</h1>
+        <Button nativeButton={false} render={<Link href="/upload" />}>Upload report</Button>
+      </div>
+
+      {stats.error ? (
+        <Alert variant="destructive">
+          <AlertTitle>Couldn&apos;t load stats</AlertTitle>
+          <AlertDescription>{stats.error.message}</AlertDescription>
+        </Alert>
+      ) : (
+        <StatsCards stats={stats.data} />
+      )}
+
+      <ReportFilters values={{ status, verdict, severity, q, sort: params.get("sort") }} onChange={setParam} />
+
+      {reports.error ? (
+        <Alert variant="destructive">
+          <AlertTitle>Couldn&apos;t load reports</AlertTitle>
+          <AlertDescription>{reports.error.message}</AlertDescription>
+        </Alert>
+      ) : reports.data && reports.data.items.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-10 text-center">
+          <p className="text-muted-foreground">
+            {filtered ? "No reports match these filters." : "No reports yet."}
+          </p>
+          {!filtered && <Button nativeButton={false} render={<Link href="/upload" />}>Upload a report</Button>}
+        </div>
+      ) : (
+        <>
+          <ReportsTable items={reports.data?.items} />
+          <div className="flex items-center justify-end gap-3 text-sm">
+            <span className="text-muted-foreground">
+              Page {page} of {lastPage} · {total} reports
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page <= 1}
+              onClick={() => setParam("page", String(page - 1))}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page >= lastPage}
+              onClick={() => setParam("page", String(page + 1))}
+            >
+              Next
+            </Button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

@@ -36,6 +36,18 @@ def is_terminal(event: ReportEvent) -> bool:
     )
 
 
+def replay_ends_stream(replayed: list[ReportEvent], report_status: str | None) -> bool:
+    """True when the stream should end after replay: the latest replayed status is terminal.
+
+    A retried report has an older terminal `failed` event followed by `processing`, so only the
+    last `status_changed` counts. With no status event in the replay, the report's status decides.
+    """
+    for event in reversed(replayed):
+        if isinstance(event, StatusChangedEvent):
+            return is_terminal(event)
+    return report_status in TERMINAL_STATUSES
+
+
 class EventBus:
     """Audit trail writer plus in-memory pub/sub: one queue per subscriber per report (architecture §3.3)."""
 
@@ -106,14 +118,11 @@ class EventBus:
             async with self.session_maker() as session:
                 report = await repo.get_report(session, report_id)
                 rows = await repo.list_audit_events(session, report_id, after)
-            last_id = after
-            for row in rows:
-                event = to_envelope(row)
-                last_id = event.id
+            replayed = [to_envelope(row) for row in rows]
+            last_id = replayed[-1].id if replayed else after
+            for event in replayed:
                 yield event
-                if is_terminal(event):
-                    return
-            if report is not None and report.status in TERMINAL_STATUSES:
+            if replay_ends_stream(replayed, report.status if report else None):
                 return
             while True:
                 event = await queue.get()

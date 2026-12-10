@@ -1,3 +1,5 @@
+import { UploadForm } from "@/components/upload/upload-form";
+
 export default function UploadPage() {
-  return <h1 className="text-2xl font-semibold">Upload</h1>;
+  return <UploadForm />;
 }

@@ -57,7 +57,8 @@ async function reportIsTerminal(reportId: string): Promise<boolean> {
 
 /**
  * Streams a report's audit events (technical_plan §10.3). Replays history, resumes with
- * `Last-Event-ID` after network errors or a server restart, and stops after a terminal status.
+ * `Last-Event-ID` after network errors or a server restart. When the server closes the stream it
+ * stops only if the report is terminal, so a retried report keeps streaming past its old failure.
  */
 export function useReportEvents(reportId: string) {
   const [state, setState] = useState(() => initialState(reportId));
@@ -96,9 +97,6 @@ export function useReportEvents(reportId: string) {
           if (event.id <= lastId) return;
           lastId = event.id;
           update((current) => ({ events: [...current.events, event] }));
-          if (event.kind === "status_changed" && event.payload.terminal) {
-            controller.abort();
-          }
         },
         onerror(err) {
           if (err instanceof FatalStreamError) throw err;
