@@ -23,7 +23,10 @@ from app.runner_client import FakeRunner
 from app.services.events import EventBus
 from app.services.jobs import JobRunner
 
-pytestmark = pytest.mark.integration
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.usefixtures("offline_reproduction"),
+]
 
 TOKEN = "test-token"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -136,13 +139,13 @@ async def test_upload_runs_and_shows_in_list_and_detail(
     stats = (await client.get("/reports/stats", headers=AUTH)).json()
     assert stats["total"] == 1
     assert stats["auto_closed"] == 1
-    assert stats["by_verdict"] == {"not_reproduced": 1}
+    assert stats["by_verdict"] == {"inconclusive": 1}
 
     detail = (await client.get(f"/reports/{report_id}", headers=AUTH)).json()
     assert detail["filename"] == "report.md"
     assert detail["original_md"] == REPORT_MD.decode()
-    assert detail["verdict_detail"]["value"] == "not_reproduced"
-    assert detail["repro"]["outcome"] == "not_vulnerable"
+    assert detail["verdict_detail"]["value"] == "inconclusive"
+    assert detail["repro"]["outcome"] == "inconclusive"
     assert detail["routing"] == {"target": "auto_close", "review_all": False}
     assert detail["error"] is None
 

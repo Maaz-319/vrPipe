@@ -20,7 +20,10 @@ from app.schemas.events import ReportEvent
 from app.services.events import EventBus
 from app.services.jobs import JobRunner
 
-pytestmark = pytest.mark.integration
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.usefixtures("offline_reproduction"),
+]
 
 STAGE_KINDS = ("stage_started", "stage_finished")
 
@@ -113,7 +116,7 @@ async def test_stub_graph_writes_stage_and_status_events(
     async with session_maker() as session:
         report = await repo.get_report(session, "VR-7001")
     assert report is not None
-    assert report.verdict == "not_reproduced"
+    assert report.verdict == "inconclusive"
     assert report.stage == "done"
 
 
