@@ -19,6 +19,7 @@ from app.db import repo
 from app.db.models import Report
 from app.db.session import get_session
 from app.main import create_app
+from app.rag.stores import PostgresVectorStore
 from app.runner_client import FakeRunner
 from app.services.events import EventBus
 from app.services.jobs import JobRunner
@@ -78,10 +79,16 @@ def api_token(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def jobs(
-    session_maker: async_sessionmaker[AsyncSession], saver: AsyncPostgresSaver
+    session_maker: async_sessionmaker[AsyncSession],
+    saver: AsyncPostgresSaver,
+    rag_store: PostgresVectorStore,
 ) -> JobRunner:
     return JobRunner(
-        build_graph(saver), EventBus(session_maker), session_maker, FakeRunner()
+        build_graph(saver),
+        EventBus(session_maker),
+        session_maker,
+        FakeRunner(),
+        rag_store,
     )
 
 

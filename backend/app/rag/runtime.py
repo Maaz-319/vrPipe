@@ -20,7 +20,10 @@ STORE_CONFIG_KEY = "rag_store"
 
 
 class RagStore(Retriever, ChunkWriter, Protocol):
-    """What graph nodes and tools need from the vector store: search and upsert."""
+    """What graph nodes and tools need from the vector store: search, upsert and its collection configs."""
+
+    @property
+    def collections(self) -> Mapping[str, CollectionConfig]: ...
 
 
 class MissingStoreError(KeyError):

@@ -18,7 +18,9 @@ from app.agent.schemas.domain import (
     VerdictResult,
 )
 from app.agent.state import VrState
+from app.rag.runtime import STORE_CONFIG_KEY
 from app.runner_client import FakeRunner
+from tests.conftest import RecordingStore
 
 
 def _screening(decision: str) -> Screening:
@@ -160,20 +162,21 @@ def test_route_after_review_routing_ends_in_eval_mode() -> None:
     ("eval_mode", "last_node"), [(True, "review_routing"), (False, "auto_close")]
 )
 async def test_graph_stops_after_review_routing_only_in_eval_mode(
-    eval_mode: bool, last_node: str
+    eval_mode: bool, last_node: str, rag_store: RecordingStore
 ) -> None:
     graph = build_graph(InMemorySaver())
     config: RunnableConfig = {
         "configurable": {
             "thread_id": "VR-0001",
             RUNNER_CONFIG_KEY: FakeRunner(),
+            STORE_CONFIG_KEY: rag_store,
             routing.EVAL_MODE_KEY: eval_mode,
         }
     }
     nodes = [
         node
         async for chunk in graph.astream(
-            {"report_id": "VR-0001", "report_md": "# report"},
+            {"report_id": "VR-0001", "source": "app", "report_md": "# report"},
             config,
             stream_mode="updates",
         )

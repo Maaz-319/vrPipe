@@ -199,7 +199,7 @@ class Retriever:
 |---|---|
 | `playbook`, `code` | `python -m app.rag.index --playbook --code` after setup, and whenever the playbook or the submodule changes. `prune_missing=True`. |
 | `history` (seed) | `python -m app.seed`, using the committed `knowledge/seed/facts/*.json` (R8). |
-| `history` (app/eval) | `dup_check` upserts the report **after** searching, so it never matches itself. `decide_verdict` re-upserts it with `verdict` and `status` (metadata-only change, same `content_hash` logic). |
+| `history` (app/eval) | `dup_check` upserts the report **after** searching, so it never matches itself. `decide_verdict` re-upserts it with `verdict`, and the job runner mirrors every status change onto it (metadata-only change, same `content_hash` logic). |
 | `saved_specs` | `close_approved` / `integrate` after an approval. Seed specs via `app.seed`. |
 
 ### 3.3 Normalized facts text (`rag/facts_text.py`, pure function)
@@ -353,7 +353,7 @@ class ReportFactsOut(BaseModel):
     version_referenced: str | None
     distinct_vulnerabilities: int = Field(ge=0, description="How many separate vulnerabilities the report describes")
 ```
-**Domain `ReportFacts`** = `ReportFactsOut` + `facts_text: str | None` (§3.3, filled after screening) + `model: str`.
+**Domain `ReportFacts`** = `ReportFactsOut` + `facts_text: str | None` (§3.3, filled by `dup_check` after screening) + `model: str`.
 **Fails →** a structured-output failure after retries.
 
 ### 6.2 `screening`: code first, then small tier
@@ -401,7 +401,7 @@ class EndpointMapping(BaseModel):
 The rule results land here: `multiple_vulnerabilities` → `out_of_scope`, `no_endpoint` → `needs_info`, and `invalid_endpoint` is its own decision (read by V8.3).
 
 ### 6.3 `dup_check`: code + small tier (+ sandbox for covered)
-**Reads:** `facts`, `screening` · **Writes:** `duplicates`, `related`, `covered_by`
+**Reads:** `facts`, `screening` · **Writes:** `facts` (`facts_text`), `duplicates`, `related`, `covered_by`
 
 ```python
 class CandidateJudgementOut(BaseModel):
