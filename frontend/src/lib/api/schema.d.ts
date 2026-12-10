@@ -214,6 +214,36 @@ export interface components {
             /** Exchanges */
             exchanges: components["schemas"]["ExchangeDto"][];
         };
+        /** AttemptRecordedEvent */
+        AttemptRecordedEvent: {
+            /** Id */
+            id: number;
+            /** Report Id */
+            report_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Node */
+            node: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "attempt_recorded";
+            payload: components["schemas"]["AttemptRecordedPayload"];
+        };
+        /** AttemptRecordedPayload */
+        AttemptRecordedPayload: {
+            /** Attempt No */
+            attempt_no: number;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "precheck_failed" | "claim_check_failed" | "spec_error" | "setup_failed" | "not_vulnerable" | "red_not_fixed" | "red_fix_verified" | "unstable";
+        };
         /** AttemptSummaryDto */
         AttemptSummaryDto: {
             /** Attempt No */
@@ -441,6 +471,26 @@ export interface components {
             /** Retryable */
             retryable: boolean;
         };
+        /** ErrorEvent */
+        ErrorEvent: {
+            /** Id */
+            id: number;
+            /** Report Id */
+            report_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Node */
+            node: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "error";
+            payload: components["schemas"]["ErrorDto"];
+        };
         /** EvidenceItemDto */
         EvidenceItemDto: {
             /** Ref */
@@ -509,6 +559,101 @@ export interface components {
              */
             rag: "ok" | "stale";
         };
+        /** HumanActionEvent */
+        HumanActionEvent: {
+            /** Id */
+            id: number;
+            /** Report Id */
+            report_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Node */
+            node: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "human_action";
+            payload: components["schemas"]["HumanActionPayload"];
+        };
+        /** HumanActionPayload */
+        HumanActionPayload: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "approve" | "reject";
+            /** Reason */
+            reason?: string | null;
+        };
+        /** InjectionFlagEvent */
+        InjectionFlagEvent: {
+            /** Id */
+            id: number;
+            /** Report Id */
+            report_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Node */
+            node: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "injection_flag";
+            payload: components["schemas"]["InjectionFlagPayload"];
+        };
+        /** InjectionFlagPayload */
+        InjectionFlagPayload: {
+            /** Pattern */
+            pattern: string;
+            /** Location */
+            location: string;
+        };
+        /** LlmCallEvent */
+        LlmCallEvent: {
+            /** Id */
+            id: number;
+            /** Report Id */
+            report_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Node */
+            node: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "llm_call";
+            payload: components["schemas"]["LlmCallPayload"];
+        };
+        /** LlmCallPayload */
+        LlmCallPayload: {
+            /**
+             * Tier
+             * @enum {string}
+             */
+            tier: "small" | "large" | "judge";
+            /** Model */
+            model: string;
+            /** Tokens In */
+            tokens_in: number;
+            /** Tokens Out */
+            tokens_out: number;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Langsmith Run Url */
+            langsmith_run_url: string | null;
+        };
         /** PrDto */
         PrDto: {
             /** Url */
@@ -517,6 +662,33 @@ export interface components {
             number: number;
             /** Branch */
             branch: string;
+        };
+        /** PrOpenedEvent */
+        PrOpenedEvent: {
+            /** Id */
+            id: number;
+            /** Report Id */
+            report_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Node */
+            node: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "pr_opened";
+            payload: components["schemas"]["PrOpenedPayload"];
+        };
+        /** PrOpenedPayload */
+        PrOpenedPayload: {
+            /** Url */
+            url: string;
+            /** Number */
+            number: number;
         };
         /** PrStatusResponse */
         PrStatusResponse: {
@@ -664,7 +836,11 @@ export interface components {
             decision: components["schemas"]["DecisionDto"] | null;
             pr: components["schemas"]["PrDto"] | null;
             error: components["schemas"]["ErrorDto"] | null;
+            /** Terminal */
+            readonly terminal: boolean;
         };
+        /** ReportEventEnvelope */
+        ReportEventEnvelope: components["schemas"]["StageStartedEvent"] | components["schemas"]["StageFinishedEvent"] | components["schemas"]["LlmCallEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ToolResultEvent"] | components["schemas"]["RetrievalEvent"] | components["schemas"]["AttemptRecordedEvent"] | components["schemas"]["InjectionFlagEvent"] | components["schemas"]["VerdictEvent"] | components["schemas"]["RoutingEvent"] | components["schemas"]["StatusChangedEvent"] | components["schemas"]["HumanActionEvent"] | components["schemas"]["PrOpenedEvent"] | components["schemas"]["ErrorEvent"];
         /** ReportFactsDto */
         ReportFactsDto: {
             /**
@@ -767,6 +943,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Terminal */
+            readonly terminal: boolean;
         };
         /** ReportListResponse */
         ReportListResponse: {
@@ -826,6 +1004,45 @@ export interface components {
             /** Last Error */
             last_error: string | null;
         };
+        /** RetrievalEvent */
+        RetrievalEvent: {
+            /** Id */
+            id: number;
+            /** Report Id */
+            report_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Node */
+            node: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "retrieval";
+            payload: components["schemas"]["RetrievalPayload"];
+        };
+        /** RetrievalPayload */
+        RetrievalPayload: {
+            /** Collection */
+            collection: string;
+            /** Chunk Ids */
+            chunk_ids: string[];
+            /** Scores */
+            scores: number[];
+        };
+        /** Routing */
+        Routing: {
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "human" | "auto_close";
+            /** Review All */
+            review_all: boolean;
+        };
         /** RoutingDto */
         RoutingDto: {
             /**
@@ -835,6 +1052,26 @@ export interface components {
             target: "human" | "auto_close";
             /** Review All */
             review_all: boolean;
+        };
+        /** RoutingEvent */
+        RoutingEvent: {
+            /** Id */
+            id: number;
+            /** Report Id */
+            report_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Node */
+            node: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "routing";
+            payload: components["schemas"]["Routing"];
         };
         /** ScreeningDto */
         ScreeningDto: {
@@ -871,6 +1108,88 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** StageFinishedEvent */
+        StageFinishedEvent: {
+            /** Id */
+            id: number;
+            /** Report Id */
+            report_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Node */
+            node: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "stage_finished";
+            payload: components["schemas"]["StagePayload"];
+        };
+        /** StagePayload */
+        StagePayload: {
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "intake" | "screening" | "dup_check" | "reproduction" | "triage" | "verdict" | "summary" | "routing" | "review" | "integrate" | "done";
+            /** Duration Ms */
+            duration_ms?: number | null;
+        };
+        /** StageStartedEvent */
+        StageStartedEvent: {
+            /** Id */
+            id: number;
+            /** Report Id */
+            report_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Node */
+            node: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "stage_started";
+            payload: components["schemas"]["StagePayload"];
+        };
+        /** StatusChangedEvent */
+        StatusChangedEvent: {
+            /** Id */
+            id: number;
+            /** Report Id */
+            report_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Node */
+            node: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "status_changed";
+            payload: components["schemas"]["StatusChangedPayload"];
+        };
+        /** StatusChangedPayload */
+        StatusChangedPayload: {
+            /** From */
+            from: ("uploaded" | "processing" | "awaiting_review" | "approved_pr_opened" | "approved_closed" | "rejected" | "auto_closed" | "failed") | null;
+            /**
+             * To
+             * @enum {string}
+             */
+            to: "uploaded" | "processing" | "awaiting_review" | "approved_pr_opened" | "approved_closed" | "rejected" | "auto_closed" | "failed";
+            /** Terminal */
+            readonly terminal: boolean;
         };
         /** StepResult */
         StepResult: {
@@ -936,6 +1255,62 @@ export interface components {
             /** Exchange Seqs */
             exchange_seqs: number[];
         };
+        /** ToolCallEvent */
+        ToolCallEvent: {
+            /** Id */
+            id: number;
+            /** Report Id */
+            report_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Node */
+            node: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "tool_call";
+            payload: components["schemas"]["ToolCallPayload"];
+        };
+        /** ToolCallPayload */
+        ToolCallPayload: {
+            /** Tool */
+            tool: string;
+            /** Args Preview */
+            args_preview: string;
+        };
+        /** ToolResultEvent */
+        ToolResultEvent: {
+            /** Id */
+            id: number;
+            /** Report Id */
+            report_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Node */
+            node: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "tool_result";
+            payload: components["schemas"]["ToolResultPayload"];
+        };
+        /** ToolResultPayload */
+        ToolResultPayload: {
+            /** Tool */
+            tool: string;
+            /** Ok */
+            ok: boolean;
+            /** Summary */
+            summary: string;
+        };
         /** ValidateDto */
         ValidateDto: {
             /** Ok */
@@ -962,6 +1337,41 @@ export interface components {
             reason: string;
             /** Evidence Refs */
             evidence_refs: string[];
+        };
+        /** VerdictEvent */
+        VerdictEvent: {
+            /** Id */
+            id: number;
+            /** Report Id */
+            report_id: string;
+            /**
+             * Ts
+             * Format: date-time
+             */
+            ts: string;
+            /** Node */
+            node: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "verdict";
+            payload: components["schemas"]["VerdictPayload"];
+        };
+        /** VerdictPayload */
+        VerdictPayload: {
+            /**
+             * Value
+             * @enum {string}
+             */
+            value: "confirmed_fix_verified" | "confirmed_not_fixed" | "not_reproduced" | "duplicate" | "already_covered" | "needs_info" | "out_of_scope" | "inconclusive";
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "low" | "medium" | "high";
+            /** Rule Id */
+            rule_id: string;
         };
     };
     responses: never;
@@ -1084,6 +1494,26 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1280,7 +1710,8 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/event-stream": unknown;
+                    "text/event-stream": components["schemas"]["ReportEventEnvelope"];
+                    "application/json": components["schemas"]["ReportEventEnvelope"];
                 };
             };
             /** @description Unauthorized */
@@ -1403,6 +1834,16 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
