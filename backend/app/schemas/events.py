@@ -1,10 +1,11 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel
+from pydantic import BaseModel, ConfigDict, Field, RootModel, computed_field
 
 from app.agent.schemas.domain import Routing
 from app.agent.schemas.enums import (
+    TERMINAL_STATUSES,
     AttemptOutcome,
     Confidence,
     DecisionAction,
@@ -85,6 +86,11 @@ class StatusChangedPayload(BaseModel):
 
     from_: Status | None = Field(alias="from")
     to: Status
+
+    @computed_field
+    @property
+    def terminal(self) -> bool:
+        return self.to in TERMINAL_STATUSES
 
 
 class HumanActionPayload(BaseModel):
