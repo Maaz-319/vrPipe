@@ -26,6 +26,7 @@ from app.services.events import EventBus
 from app.services.health import RagModelCheck, rag_model_state
 from app.services.jobs import JobRunner
 
+logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 DB_OPEN_TIMEOUT_SECONDS = 10

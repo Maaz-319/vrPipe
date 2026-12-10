@@ -1,4 +1,7 @@
 import asyncio
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from langchain_core.runnables import RunnableConfig
 
@@ -9,9 +12,23 @@ from app.runner_client import Runner
 RUNNER_CONFIG_KEY = "runner"
 SANDBOX_LOCK = asyncio.Lock()
 
+logger = logging.getLogger(__name__)
+
 
 class MissingRunnerError(KeyError):
     """The graph ran without a runner in `config["configurable"]`."""
+
+
+@asynccontextmanager
+async def _sandbox_lock(call: str) -> AsyncIterator[None]:
+    if SANDBOX_LOCK.locked():
+        logger.info("%s waits for the sandbox lock", call)
+    async with SANDBOX_LOCK:
+        logger.info("%s holds the sandbox lock", call)
+        try:
+            yield
+        finally:
+            logger.info("%s released the sandbox lock", call)
 
 
 class SandboxRunner:
@@ -27,11 +44,11 @@ class SandboxRunner:
         return await self.inner.validate(spec_yaml)
 
     async def calibrate(self, spec_yaml: str, runs: int) -> CalibrateResult:
-        async with SANDBOX_LOCK:
+        async with _sandbox_lock("calibrate"):
             return await self.inner.calibrate(spec_yaml, runs)
 
     async def run(self, spec_yaml: str, target: RunTarget) -> RunResult:
-        async with SANDBOX_LOCK:
+        async with _sandbox_lock("run"):
             return await self.inner.run(spec_yaml, target)
 
 
