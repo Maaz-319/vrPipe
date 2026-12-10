@@ -7,6 +7,7 @@ from langgraph.graph import END
 
 from app.agent import routing
 from app.agent.graph import build_graph
+from app.agent.sandbox import RUNNER_CONFIG_KEY
 from app.agent.schemas.domain import (
     CoveredMatch,
     DuplicateMatch,
@@ -17,6 +18,7 @@ from app.agent.schemas.domain import (
     VerdictResult,
 )
 from app.agent.state import VrState
+from app.runner_client import FakeRunner
 
 
 def _screening(decision: str) -> Screening:
@@ -153,6 +155,7 @@ def test_route_after_review_routing_ends_in_eval_mode() -> None:
     assert routing.route_after_review_routing(state, config) == END
 
 
+@pytest.mark.usefixtures("offline_reproduction")
 @pytest.mark.parametrize(
     ("eval_mode", "last_node"), [(True, "review_routing"), (False, "auto_close")]
 )
@@ -161,7 +164,11 @@ async def test_graph_stops_after_review_routing_only_in_eval_mode(
 ) -> None:
     graph = build_graph(InMemorySaver())
     config: RunnableConfig = {
-        "configurable": {"thread_id": "VR-0001", routing.EVAL_MODE_KEY: eval_mode}
+        "configurable": {
+            "thread_id": "VR-0001",
+            RUNNER_CONFIG_KEY: FakeRunner(),
+            routing.EVAL_MODE_KEY: eval_mode,
+        }
     }
     nodes = [
         node
