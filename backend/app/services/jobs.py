@@ -13,6 +13,7 @@ from app.agent.schemas.enums import Status
 from app.agent.state import VrState
 from app.config import settings
 from app.db import repo
+from app.db.runtime import SESSION_MAKER_CONFIG_KEY
 from app.rag.history import update_history
 from app.rag.runtime import STORE_CONFIG_KEY, RagStore
 from app.runner_client import Runner
@@ -126,6 +127,7 @@ class JobRunner:
                 "thread_id": report_id,
                 RUNNER_CONFIG_KEY: self.runner,
                 STORE_CONFIG_KEY: self.store,
+                SESSION_MAKER_CONFIG_KEY: self.session_maker,
             }
         }
         run = _RunState()

@@ -2,6 +2,7 @@ from typing import Literal
 
 from langchain_core.runnables import RunnableConfig
 
+from app.agent.schemas.domain import VerdictResult
 from app.agent.schemas.enums import CONFIRMED_VERDICTS
 from app.agent.state import VrState
 
@@ -43,6 +44,15 @@ def route_after_reproduction(
     return "decide_verdict"
 
 
+def review_target(
+    verdict: VerdictResult, review_all: bool
+) -> Literal["human", "auto_close"]:
+    """Confirmed verdicts, or every verdict when review_all is on, go to a human."""
+    if verdict.value in CONFIRMED_VERDICTS or review_all:
+        return "human"
+    return "auto_close"
+
+
 def route_after_review_routing(
     state: VrState, config: RunnableConfig
 ) -> Literal["human_review", "auto_close", "__end__"]:
@@ -53,7 +63,7 @@ def route_after_review_routing(
     routing = state.get("routing")
     if verdict is None or routing is None:
         raise MissingStateError("verdict" if verdict is None else "routing")
-    if verdict.value in CONFIRMED_VERDICTS or routing.review_all:
+    if review_target(verdict, routing.review_all) == "human":
         return "human_review"
     return "auto_close"
 
