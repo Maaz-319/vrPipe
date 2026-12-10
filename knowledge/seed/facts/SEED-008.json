@@ -1,0 +1,23 @@
+{
+  "title": "GET /users/v1 exposes admin flags and session tokens",
+  "vuln_class": "excessive_data_exposure",
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/users/v1"
+    }
+  ],
+  "required_role": "anonymous",
+  "preconditions": [],
+  "steps": [
+    "Send a GET request to /users/v1 and observe that the response includes admin flags and auth_token for each user."
+  ],
+  "claimed_impact": "attacker can act as any user, including admins",
+  "expected_secure_behavior": "The list should return only usernames and emails (or nothing at all to anonymous callers), never privilege flags or tokens.",
+  "claimed_severity": "critical",
+  "claimed_cvss_vector": null,
+  "version_referenced": null,
+  "distinct_vulnerabilities": 1,
+  "facts_text": null,
+  "model": "openai/gpt-oss-20b"
+}

@@ -1,0 +1,30 @@
+{
+  "title": "Email update endpoint hangs on long crafted addresses",
+  "vuln_class": "other",
+  "endpoints": [
+    {
+      "method": "PUT",
+      "path": "/users/v1/thistle_qa/email"
+    }
+  ],
+  "required_role": "authenticated_user",
+  "preconditions": [
+    "User is logged in as thistle_qa and has a valid bearer token."
+  ],
+  "steps": [
+    "Log in as the test user thistle_qa and obtain a bearer token.",
+    "For each value of n in (16, 20, 24, 28), construct a payload with an email address of the form \"x\" repeated n times + \"@\" + \"y\" repeated n times + \"#\".",
+    "Send a PUT request to /users/v1/thistle_qa/email with the crafted payload and the Authorization header containing the bearer token.",
+    "Measure the time taken for each request to complete.",
+    "Observe that the response time grows sharply with the length of the input, causing the server worker to hang for a long time.",
+    "Note that sending multiple parallel requests keeps the API busy for minutes."
+  ],
+  "claimed_impact": "Denial of Service (availability)",
+  "expected_secure_behavior": "The email validation should be implemented to avoid catastrophic backtracking, rejecting malformed addresses quickly without tying up server resources.",
+  "claimed_severity": null,
+  "claimed_cvss_vector": null,
+  "version_referenced": null,
+  "distinct_vulnerabilities": 1,
+  "facts_text": null,
+  "model": "openai/gpt-oss-20b"
+}

@@ -1,4 +1,5 @@
 import shutil
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -51,8 +52,9 @@ def make_seed_dir(target: Path, ids: list[str]) -> Path:
 
 def test_load_index_reads_real_seed_index() -> None:
     entries = load_index(SEED_DIR)
-    assert [e.id for e in entries] == ["SEED-001", "SEED-002", "SEED-003"]
-    assert entries[1].spec is None
+    assert [e.id for e in entries] == [f"SEED-{n:03d}" for n in range(1, 11)]
+    assert Counter(e.group for e in entries) == {"A": 2, "B": 2, "C": 4, "oos": 2}
+    assert [e.id for e in entries if e.spec is not None] == ["SEED-001", "SEED-003"]
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,24 @@
+{
+  "title": "Password change bug",
+  "vuln_class": "unauthorized_password_change",
+  "endpoints": [],
+  "required_role": "unknown",
+  "preconditions": [
+    "two accounts"
+  ],
+  "steps": [
+    "Test with two accounts.",
+    "At some point, the password of the other account was different.",
+    "Could not log in to the other account anymore.",
+    "Tried many requests in Postman.",
+    "Did not save the requests."
+  ],
+  "claimed_impact": "could let someone lock people out or take over accounts",
+  "expected_secure_behavior": "The API should allow authenticated users to change only their own password, requiring proper authentication and validation.",
+  "claimed_severity": null,
+  "claimed_cvss_vector": null,
+  "version_referenced": null,
+  "distinct_vulnerabilities": 1,
+  "facts_text": null,
+  "model": "openai/gpt-oss-20b"
+}

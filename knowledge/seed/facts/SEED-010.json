@@ -1,0 +1,27 @@
+{
+  "title": "No throttling on login",
+  "vuln_class": "other",
+  "endpoints": [
+    {
+      "method": "POST",
+      "path": "/users/v1/login"
+    }
+  ],
+  "required_role": "anonymous",
+  "preconditions": [
+    "User account quill_runner exists"
+  ],
+  "steps": [
+    "Send 5k incorrect passwords to /users/v1/login for account quill_runner from one IP over ten minutes",
+    "Observe instant responses with normal failure message",
+    "Note absence of 429, captcha, or lockout email"
+  ],
+  "claimed_impact": "Attempt many incorrect passwords quickly",
+  "expected_secure_behavior": "Implement rate limiting or account lockout after repeated failed login attempts",
+  "claimed_severity": null,
+  "claimed_cvss_vector": null,
+  "version_referenced": null,
+  "distinct_vulnerabilities": 1,
+  "facts_text": null,
+  "model": "openai/gpt-oss-20b"
+}
