@@ -101,8 +101,8 @@ async def test_stub_graph_writes_stage_and_status_events(
     events = await _events(session_maker, "VR-7001")
     statuses = [p for kind, _, p in events if kind == "status_changed"]
     assert statuses == [
-        {"from": "uploaded", "to": "processing"},
-        {"from": "processing", "to": "auto_closed"},
+        {"from": "uploaded", "to": "processing", "terminal": False},
+        {"from": "processing", "to": "auto_closed", "terminal": True},
     ]
     stage_events = [(kind, node) for kind, node, _ in events if kind in STAGE_KINDS]
     assert stage_events[:2] == [
@@ -183,7 +183,7 @@ async def test_report_timeout_fails_with_error_event(
         "screening",
         {"node": "screening", "message": "timeout", "retryable": True},
     )
-    assert events[-1][2] == {"from": "processing", "to": "failed"}
+    assert events[-1][2] == {"from": "processing", "to": "failed", "terminal": True}
     async with session_maker() as session:
         report = await repo.get_report(session, "VR-7004")
     assert report is not None
