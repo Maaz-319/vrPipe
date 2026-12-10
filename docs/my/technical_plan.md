@@ -888,7 +888,7 @@ data: {"id":812,"report_id":"VR-0042","ts":"2026-12-05T10:15:02Z","kind":"tool_c
 | `injection_flag` | `{pattern, location}` |
 | `verdict` | `{value, confidence, rule_id}` |
 | `routing` | `{target, review_all}` |
-| `status_changed` | `{from, to}` (`from` is null for the first status) |
+| `status_changed` | `{from, to, terminal}` (`from` is null for the first status; `terminal` is true when `to` is a terminal status, so the client stops reconnecting) |
 | `human_action` | `{action, reason?}` |
 | `pr_opened` | `{url, number}` |
 | `error` | `{node, message, retryable}` |
