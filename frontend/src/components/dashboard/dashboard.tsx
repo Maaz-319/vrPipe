@@ -71,7 +71,7 @@ export function Dashboard() {
   return (
     <section className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Dashboard</h1>
+        <h1 className="text-xl font-semibold">Dashboard</h1>
         <Button nativeButton={false} render={<Link href="/upload" />}>Upload report</Button>
       </div>
 

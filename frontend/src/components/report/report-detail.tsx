@@ -77,7 +77,7 @@ export function ReportDetailView() {
     <section className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
         <p className="font-mono text-sm text-muted-foreground">{data.id}</p>
-        <h1 className="text-2xl font-semibold">{data.title ?? data.filename}</h1>
+        <h1 className="text-xl font-semibold">{data.title ?? data.filename}</h1>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <StatusBadge status={data.status} />
           {running && data.stage && (
