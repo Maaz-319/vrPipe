@@ -26,6 +26,7 @@ class VrState(TypedDict, total=False):
     source: ReportSource
     report_md: str
     rag_enabled: bool
+    dup_check_explain: bool
     facts: ReportFacts
     screening: Screening
     duplicates: list[DuplicateMatch]
