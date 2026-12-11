@@ -11,6 +11,7 @@ from app.api.problems import ProblemError
 from app.config import settings
 from app.runner_client import Runner
 from app.services.events import EventBus
+from app.services.github import GitHubService
 from app.services.jobs import JobRunner
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -43,6 +44,10 @@ def get_runner(request: Request) -> Runner:
 
 def get_http(request: Request) -> httpx.AsyncClient:
     return request.app.state.http
+
+
+def get_github(request: Request) -> GitHubService:
+    return request.app.state.github
 
 
 def get_jobs(request: Request) -> JobRunner:

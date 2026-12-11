@@ -6,9 +6,8 @@ from langgraph.graph.state import CompiledStateGraph
 from sqlmodel.ext.asyncio.session import AsyncSession
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
-from app import fixtures
 from app.agent.schemas.enums import ReportSort, Severity, Status, Verdict
-from app.api.deps import get_events, get_graph, get_jobs
+from app.api.deps import get_events, get_github, get_graph, get_jobs
 from app.api.problems import PROBLEM_RESPONSES, problem_responses
 from app.db.session import get_session
 from app.schemas.events import ReportEventEnvelope
@@ -24,6 +23,7 @@ from app.schemas.reports import (
 )
 from app.services import reports, submissions
 from app.services.events import EventBus
+from app.services.github import GitHubService
 from app.services.jobs import JobRunner
 from app.services.uploads import MAX_UPLOAD_BYTES, validate_upload
 
@@ -161,7 +161,14 @@ async def retry_report(
     return await submissions.retry_report(session, jobs, report_id)
 
 
-@router.get("/{report_id}/pr-status", operation_id="getPrStatus")
-async def get_pr_status(report_id: ReportId, session: Session) -> PrStatusResponse:
-    await reports.get_report_or_404(session, report_id)
-    return fixtures.pr_status()
+@router.get(
+    "/{report_id}/pr-status",
+    operation_id="getPrStatus",
+    responses=problem_responses(502),
+)
+async def get_pr_status(
+    report_id: ReportId,
+    session: Session,
+    github: Annotated[GitHubService, Depends(get_github)],
+) -> PrStatusResponse:
+    return await reports.pr_status(session, github, report_id)

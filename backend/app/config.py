@@ -1,3 +1,4 @@
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,7 +19,7 @@ class Settings(BaseSettings):
     LANGSMITH_DATASET: str = "vrpipe-eval-v1"
     LANGSMITH_DEV_DATASET: str = "vrpipe-dev-v1"
 
-    GITHUB_TOKEN: str = ""
+    GITHUB_TOKEN: SecretStr = SecretStr("")
     GITHUB_REPO: str = "Maaz-319/VAmPI"
     GITHUB_BASE_BRANCH: str = "master"
 
