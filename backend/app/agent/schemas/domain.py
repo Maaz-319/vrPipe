@@ -7,6 +7,7 @@ from app.agent.schemas.enums import (
     AttemptOutcome,
     CodeRole,
     Confidence,
+    CvssMetricName,
     DecisionAction,
     EvidenceKind,
     HttpMethod,
@@ -124,7 +125,7 @@ class ReproOutcome(BaseModel):
 
 
 class CvssMetric(BaseModel):
-    metric: Literal["AV", "AC", "PR", "UI", "S", "C", "I", "A"]
+    metric: CvssMetricName
     value: str
     why: str
 
