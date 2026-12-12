@@ -361,6 +361,13 @@ export interface components {
             /** Rank */
             rank: number;
         };
+        /** Confusion */
+        Confusion: {
+            /** Labels */
+            labels: string[];
+            /** Matrix */
+            matrix: number[][];
+        };
         /** CoveredDto */
         CoveredDto: {
             /** Spec Id */
@@ -399,6 +406,15 @@ export interface components {
             value: string;
             /** Why */
             why: string;
+        };
+        /** DatasetInfo */
+        DatasetInfo: {
+            /** Name */
+            name: string;
+            /** N */
+            n: number;
+            /** Labels Sha */
+            labels_sha: string;
         };
         /** DecisionDto */
         DecisionDto: {
@@ -494,6 +510,17 @@ export interface components {
             kind: "error";
             payload: components["schemas"]["ErrorDto"];
         };
+        /** EvalEnv */
+        EvalEnv: {
+            /** Models */
+            models: {
+                [key: string]: string;
+            };
+            /** Exploitspec */
+            exploitspec: string;
+            /** Vampi Commit */
+            vampi_commit: string;
+        };
         /** EvidenceItemDto */
         EvidenceItemDto: {
             /** Ref */
@@ -533,6 +560,22 @@ export interface components {
             response_body: string | null;
             /** Ms */
             ms: number;
+        };
+        /** ExperimentResult */
+        ExperimentResult: {
+            /** Key */
+            key: string;
+            /** Runs */
+            runs: components["schemas"]["RunSummary"][];
+            /** Metrics */
+            metrics: {
+                [key: string]: components["schemas"]["MetricStat"];
+            };
+            confusion: components["schemas"]["Confusion"];
+            /** Subset No History */
+            subset_no_history: {
+                [key: string]: components["schemas"]["MetricStat"];
+            };
         };
         /** HealthResponse */
         HealthResponse: {
@@ -619,6 +662,24 @@ export interface components {
             /** Location */
             location: string;
         };
+        /**
+         * LatestEval
+         * @description The exported eval results (technical_plan §17.10).
+         */
+        LatestEval: {
+            /** Generated At */
+            generated_at: string;
+            /** Eval Version */
+            eval_version: string;
+            /** Outdated Versions */
+            outdated_versions: string[];
+            dataset: components["schemas"]["DatasetInfo"];
+            env: components["schemas"]["EvalEnv"] | null;
+            /** Experiments */
+            experiments: components["schemas"]["ExperimentResult"][];
+            /** Paired */
+            paired: components["schemas"]["PairedRow"][];
+        };
         /** LlmCallEvent */
         LlmCallEvent: {
             /** Id */
@@ -656,6 +717,30 @@ export interface components {
             latency_ms: number;
             /** Langsmith Run Url */
             langsmith_run_url: string | null;
+        };
+        /** MetricStat */
+        MetricStat: {
+            /** Mean */
+            mean: number;
+            /** Min */
+            min: number;
+            /** Max */
+            max: number;
+            /** N */
+            n: number;
+        };
+        /** PairedRow */
+        PairedRow: {
+            /** Report Id */
+            report_id: string;
+            /** Category */
+            category: string;
+            /** Expected */
+            expected: string;
+            /** Results */
+            results: {
+                [key: string]: (string | null)[];
+            };
         };
         /** PrDto */
         PrDto: {
@@ -1075,6 +1160,19 @@ export interface components {
              */
             kind: "routing";
             payload: components["schemas"]["Routing"];
+        };
+        /** RunSummary */
+        RunSummary: {
+            /** Run */
+            run: number;
+            /** Complete */
+            complete: number;
+            /** Infra Errors */
+            infra_errors: number;
+            /** Failed */
+            failed: number;
+            /** Ran By */
+            ran_by: string[];
         };
         /** ScreeningDto */
         ScreeningDto: {
@@ -2058,9 +2156,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["LatestEval"];
                 };
             };
             /** @description Unauthorized */
