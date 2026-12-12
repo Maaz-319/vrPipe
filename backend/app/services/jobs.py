@@ -9,6 +9,7 @@ from langgraph.types import Command
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from app.agent.github_runtime import GITHUB_CONFIG_KEY
 from app.agent.routing import EVAL_MODE_KEY
 from app.agent.sandbox import RUNNER_CONFIG_KEY, SandboxRunner
 from app.agent.schemas.enums import Status
@@ -21,6 +22,7 @@ from app.rag.runtime import STORE_CONFIG_KEY, RagStore
 from app.runner_client import Runner
 from app.services import reports
 from app.services.events import EventBus
+from app.services.github import GitHubService
 
 logger = logging.getLogger(__name__)
 
@@ -46,12 +48,14 @@ class JobRunner:
         session_maker: async_sessionmaker[AsyncSession],
         runner: Runner,
         store: RagStore | None = None,
+        github: GitHubService | None = None,
     ) -> None:
         self.graph = graph
         self.events = events
         self.session_maker = session_maker
         self.runner = SandboxRunner(runner)
         self.store = store
+        self.github = github
         self.semaphore = asyncio.Semaphore(settings.MAX_CONCURRENT_REPORTS)
         self.tasks: dict[str, asyncio.Task[None]] = {}
 
@@ -172,6 +176,7 @@ class JobRunner:
                 STORE_CONFIG_KEY: self.store,
                 SESSION_MAKER_CONFIG_KEY: self.session_maker,
                 EVAL_MODE_KEY: eval_mode,
+                GITHUB_CONFIG_KEY: self.github,
             },
         }
         run = _RunState()
