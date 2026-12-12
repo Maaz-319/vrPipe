@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Self
 
 from pydantic import BaseModel
 
@@ -14,12 +14,13 @@ from app.agent.schemas.enums import (
     MatchKind,
     NeedsInfoReason,
     OutOfScopeReason,
+    RunTarget,
     Severity,
     Status,
     Verdict,
 )
 from app.agent.schemas.llm import ClaimCheckOut, ClaimOut, ReportFactsOut
-from app.agent.schemas.runner import CalibrateResult, ValidateResult
+from app.agent.schemas.runner import CalibrateResult, RunResult, ValidateResult
 
 
 class ReportFacts(ReportFactsOut):
@@ -64,6 +65,33 @@ class CoveredMatch(BaseModel):
     report_id: str
     run_ref: str
     covered: bool
+
+    @classmethod
+    def from_recorded_run(
+        cls,
+        *,
+        spec_id: str,
+        report_id: str,
+        run_ref: str,
+        target: RunTarget,
+        result: RunResult,
+    ) -> Self:
+        """Classify a trusted, already-recorded result for a previously matched spec."""
+        covered = (
+            bool(run_ref.strip())
+            and target == "vulnerable"
+            and result.status == "failed"
+            and result.failed_step_is_oracle is True
+            and any(
+                step.index == result.failed_step
+                and step.is_oracle
+                and step.status == "failed"
+                for step in result.steps
+            )
+        )
+        return cls(
+            spec_id=spec_id, report_id=report_id, run_ref=run_ref, covered=covered
+        )
 
 
 class ClaimCheck(ClaimCheckOut):
