@@ -87,6 +87,8 @@ services:
       args:
         NEXT_PUBLIC_API_URL: http://localhost:8000
         NEXT_PUBLIC_API_TOKEN: ${API_TOKEN:-}
+        NEXT_PUBLIC_GITHUB_REPO: ${GITHUB_REPO:-}
+        NEXT_PUBLIC_GITHUB_BASE_BRANCH: ${GITHUB_BASE_BRANCH:-master}
     ports:
       - "127.0.0.1:3000:3000"
     networks: [app_net]
