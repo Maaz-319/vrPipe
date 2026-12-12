@@ -1,10 +1,10 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { MenuIcon, SettingsIcon } from "lucide-react";
+import { MenuIcon, SearchIcon, SettingsIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { fetchSettings, fetchStats, SETTINGS_KEY, STATS_KEY } from "@/components/shell/queries";
 import { useShell } from "@/components/shell/shell-context";
@@ -84,6 +84,29 @@ function useSettingsParam(open: (open: boolean) => void) {
   }, [requested, open, params, pathname, router]);
 }
 
+function SearchButton() {
+  const { setPaletteOpen } = useShell();
+  const [mac, setMac] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform)), 0);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <button
+      type="button"
+      onClick={() => setPaletteOpen(true)}
+      aria-label="Search and actions"
+      className="inline-flex h-8 items-center gap-2 rounded-md border border-border px-2 text-sm text-muted-foreground transition-colors duration-100 hover:bg-accent hover:text-foreground sm:px-2.5"
+    >
+      <SearchIcon className="size-4" />
+      <span className="hidden sm:inline">Search</span>
+      <kbd className="hidden rounded border border-border px-1.5 font-sans text-[0.6875rem] sm:inline">
+        {mac ? "⌘K" : "Ctrl K"}
+      </kbd>
+    </button>
+  );
+}
+
 export function AppHeader() {
   const { setSettingsOpen } = useShell();
   useSettingsParam(setSettingsOpen);
@@ -113,6 +136,7 @@ export function AppHeader() {
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
           <ReviewAllBadge />
           <SystemLight />
+          <SearchButton />
           <button
             type="button"
             onClick={() => setSettingsOpen(true)}

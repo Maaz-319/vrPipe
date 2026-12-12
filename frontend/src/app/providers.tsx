@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
+import { CommandPalette } from "@/components/command-palette";
 import { SettingsDrawer } from "@/components/settings/settings-drawer";
 import { ShellProvider } from "@/components/shell/shell-context";
 import { Toaster } from "@/components/ui/sonner";
@@ -18,6 +19,7 @@ export function Providers({ children }: { children: ReactNode }) {
           <UploadProvider>
             {children}
             <SettingsDrawer />
+            <CommandPalette />
           </UploadProvider>
         </ShellProvider>
       </TooltipProvider>
