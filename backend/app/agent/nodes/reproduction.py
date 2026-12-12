@@ -18,7 +18,10 @@ from langchain_core.runnables import RunnableConfig
 
 from app.agent.llm import get_model
 from app.agent.middleware.audit import AuditMiddleware
-from app.agent.middleware.injection_guard import InjectionGuardMiddleware
+from app.agent.middleware.injection_guard import (
+    InjectionGuardMiddleware,
+    wrap_untrusted_report,
+)
 from app.agent.openapi_index import OpenApiOperation, load_operations
 from app.agent.prompt_loader import load_prompt
 from app.agent.sandbox import runner_from
@@ -103,7 +106,7 @@ def build_message(
         f"<report_facts>{facts.model_dump_json()}</report_facts>\n"
         f"<screening>{screening.model_dump_json()}</screening>\n"
         f"<operations>{json.dumps(operation_ids)}</operations>\n"
-        f"<untrusted_report>\n{report_md}\n</untrusted_report>"
+        f"{wrap_untrusted_report(report_md)}"
     )
 
 

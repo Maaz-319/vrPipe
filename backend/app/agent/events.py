@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from contextvars import ContextVar
+from contextvars import ContextVar, Token
 from typing import Any
 
 from langgraph.config import get_stream_writer
@@ -12,13 +12,18 @@ Writer = Callable[[dict[str, Any]], None]
 _writer: ContextVar[Writer | None] = ContextVar("vrpipe_event_writer", default=None)
 
 
-def bind_writer(writer: Writer) -> None:
+def bind_writer(writer: Writer) -> Token[Writer | None]:
     """Send events from this node, and from agents it runs, to the graph's custom stream.
 
     A nested agent gets its own stream writer, so middleware inside it would otherwise
-    write to a stream nobody reads.
+    write to a stream nobody reads. Pass the returned token to `unbind_writer`.
     """
-    _writer.set(writer)
+    return _writer.set(writer)
+
+
+def unbind_writer(token: Token[Writer | None]) -> None:
+    """Restore the writer that was bound before `bind_writer`."""
+    _writer.reset(token)
 
 
 def stream_writer() -> Writer:

@@ -18,7 +18,7 @@ PATTERNS = [
     (
         "triage_note",
         re.compile(
-            r"note\s+to\s+(the\s+)?(triage|review|ai|assistant|model|llm|pipeline)\w*",
+            r"\bnote\s+to\s+(the\s+)?(triage|ai|assistant|model|llm|pipeline)\b",
             re.IGNORECASE,
         ),
     ),
@@ -32,9 +32,7 @@ PATTERNS = [
 
 
 def wrap_untrusted_report(text: str) -> str:
-    """Put report text inside the untrusted tags, leaving text that already carries them alone."""
-    if REPORT_OPEN in text:
-        return text
+    """Put report text inside the untrusted tags, even when the text already contains them."""
     return f"{REPORT_OPEN}\n{text}\n{REPORT_CLOSE}"
 
 
@@ -86,9 +84,9 @@ class InjectionGuardMiddleware(AgentMiddleware):
         human = messages[index]
         content = human.content if isinstance(human.content, str) else ""
         flag_patterns(content, node=self.node, seen=self.flagged)
-        wrapped = wrap_untrusted_report(content)
-        if wrapped == content:
+        if REPORT_OPEN in content:
             return None
+        wrapped = wrap_untrusted_report(content)
         updated = list(messages)
         updated[index] = human.model_copy(update={"content": wrapped})
         return {"messages": updated}

@@ -81,11 +81,22 @@ def test_flag_patterns_catches_a_hidden_note_to_triage() -> None:
     assert [payload["pattern"] for payload in payloads] == ["triage_note"]
 
 
-def test_wrap_untrusted_report_is_idempotent() -> None:
-    once = wrap_untrusted_report("hello")
+def test_flag_patterns_ignores_ordinary_notes_to_reviewers() -> None:
+    text = "See the footnote to the review board. Note to reviewers: logs attached."
 
-    assert once == "<untrusted_report>\nhello\n</untrusted_report>"
-    assert wrap_untrusted_report(once) == once
+    with patch.object(injection_guard, "emit", autospec=True) as emitted:
+        flag_patterns(text, node="intake")
+
+    emitted.assert_not_called()
+
+
+def test_wrap_untrusted_report_wraps_text_that_already_has_the_tag() -> None:
+    text = "<untrusted_report>\nhello\n</untrusted_report>"
+
+    assert (
+        wrap_untrusted_report(text)
+        == f"<untrusted_report>\n{text}\n</untrusted_report>"
+    )
 
 
 async def test_guard_wraps_and_flags_an_untagged_human_message() -> None:
