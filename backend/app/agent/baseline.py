@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from app.agent.llm import StructuredResult, structured
+from app.agent.middleware.injection_guard import wrap_untrusted_report
 from app.agent.openapi_index import OPENAPI_FILE
 from app.agent.prompt_loader import load_prompt
 from app.agent.schemas.llm import BaselineOut
@@ -11,7 +12,7 @@ NODE = "baseline"
 
 def build_baseline_message(report_md: str, openapi_yaml: str) -> str:
     return (
-        f"<untrusted_report>\n{report_md}\n</untrusted_report>\n\n"
+        f"{wrap_untrusted_report(report_md)}\n\n"
         f"<openapi_spec>\n{openapi_yaml}\n</openapi_spec>"
     )
 

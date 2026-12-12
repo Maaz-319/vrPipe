@@ -5,6 +5,7 @@ from typing import Any
 
 from langgraph.config import get_stream_writer
 
+from app.agent.events import bind_writer, emit, unbind_writer
 from app.agent.schemas.enums import Stage, Status
 from app.agent.state import VrState
 
@@ -31,7 +32,7 @@ NODE_STAGE: dict[str, Stage] = {
 
 def emit_event(kind: str, node: str, payload: dict[str, Any]) -> None:
     """Send one custom graph event. The job runner saves it to the audit trail and streams it (technical_plan §10.3)."""
-    get_stream_writer()({"kind": kind, "node": node, "payload": payload})
+    emit(kind, payload, node=node)
 
 
 def emit_status(node: str, to: Status) -> None:
@@ -45,11 +46,17 @@ def with_stage_events(name: str, fn: NodeFn) -> NodeFn:
 
     @wraps(fn)
     async def wrapped(*args: Any, **kwargs: Any) -> VrState:
-        emit_event("stage_started", name, {"stage": stage})
-        started = time.monotonic()
-        result = await fn(*args, **kwargs)
-        duration_ms = int((time.monotonic() - started) * 1000)
-        emit_event("stage_finished", name, {"stage": stage, "duration_ms": duration_ms})
-        return result
+        token = bind_writer(get_stream_writer())
+        try:
+            emit_event("stage_started", name, {"stage": stage})
+            started = time.monotonic()
+            result = await fn(*args, **kwargs)
+            duration_ms = int((time.monotonic() - started) * 1000)
+            emit_event(
+                "stage_finished", name, {"stage": stage, "duration_ms": duration_ms}
+            )
+            return result
+        finally:
+            unbind_writer(token)
 
     return wrapped

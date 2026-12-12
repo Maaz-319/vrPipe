@@ -6,6 +6,7 @@ from langchain_core.runnables import RunnableConfig
 from app.agent.routing import MissingStateError
 from app.agent.schemas.enums import CONFIRMED_VERDICTS
 from app.agent.state import VrState
+from app.agent.verdict import attempt_by_no
 from app.db import repo
 from app.db.models import SavedSpec
 from app.db.runtime import session_maker_from
@@ -54,14 +55,7 @@ def approved_spec(state: VrState) -> ApprovedSpec | None:
         raise MissingStateError("repro")
     if decision is None:
         raise MissingStateError("decision")
-    attempt = next(
-        (
-            a
-            for a in state.get("attempts", [])
-            if a.attempt_no == repro.final_attempt_no
-        ),
-        None,
-    )
+    attempt = attempt_by_no(state.get("attempts", []), repro.final_attempt_no)
     if attempt is None:
         raise MissingStateError(f"attempt {repro.final_attempt_no}")
     spec_yaml, spec_name = with_spec_id(attempt.yaml, report_id)
