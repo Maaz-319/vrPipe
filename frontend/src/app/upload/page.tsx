@@ -1,5 +1,5 @@
-import { UploadForm } from "@/components/upload/upload-form";
+import { redirect } from "next/navigation";
 
 export default function UploadPage() {
-  return <UploadForm />;
+  redirect("/");
 }

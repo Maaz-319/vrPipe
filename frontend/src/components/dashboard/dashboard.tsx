@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import Link from "next/link";
+import { UploadIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { parseSort, ReportFilters, type FilterKey } from "@/components/dashboard/report-filters";
@@ -10,6 +10,7 @@ import { FlowStrip } from "@/components/dashboard/flow-strip";
 import { fetchStats, STATS_KEY } from "@/components/shell/queries";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useUpload } from "@/components/upload/upload-provider";
 import { api, type ReportListItem } from "@/lib/api/client";
 import { isLabelKey, SEVERITY_LABELS, STATUS_LABELS, VERDICT_LABELS } from "@/lib/format";
 import { unwrap } from "@/lib/problem";
@@ -23,6 +24,7 @@ function isRunning(items: ReportListItem[] | undefined): boolean {
 }
 
 export function Dashboard() {
+  const { pickFile, uploading } = useUpload();
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -74,7 +76,10 @@ export function Dashboard() {
     <section className="flex flex-col gap-8">
       <div className="flex items-center justify-between">
         <h1 className="text-[1.9375rem] leading-tight font-semibold tracking-tight">Reports</h1>
-        <Button nativeButton={false} render={<Link href="/upload" />}>Upload report</Button>
+        <Button onClick={pickFile} disabled={uploading}>
+          <UploadIcon />
+          Upload report
+        </Button>
       </div>
 
       {stats.error ? (
@@ -98,12 +103,21 @@ export function Dashboard() {
           <AlertDescription>{reports.error.message}</AlertDescription>
         </Alert>
       ) : reports.data && reports.data.items.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-10 text-center">
-          <p className="text-muted-foreground">
-            {filtered ? "No reports match these filters." : "No reports yet."}
+        filtered ? (
+          <p className="rounded-lg border border-dashed border-border p-10 text-center text-muted-foreground">
+            No reports match these filters.
           </p>
-          {!filtered && <Button nativeButton={false} render={<Link href="/upload" />}>Upload a report</Button>}
-        </div>
+        ) : (
+          <button
+            type="button"
+            onClick={pickFile}
+            className="graticule flex flex-col items-center gap-3 rounded-lg border-2 border-dashed border-border p-14 text-center transition-colors duration-100 hover:border-hold/60"
+          >
+            <UploadIcon className="size-8 text-hold" />
+            <span className="text-lg">Drop a report .md file here to start</span>
+            <span className="text-sm text-muted-foreground">or click to pick one</span>
+          </button>
+        )
       ) : (
         <>
           <ReportsTable items={reports.data?.items} />

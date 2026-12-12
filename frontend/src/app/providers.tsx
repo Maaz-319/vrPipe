@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { SettingsDrawer } from "@/components/settings/settings-drawer";
 import { ShellProvider } from "@/components/shell/shell-context";
 import { Toaster } from "@/components/ui/sonner";
+import { UploadProvider } from "@/components/upload/upload-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -14,8 +15,10 @@ export function Providers({ children }: { children: ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <ShellProvider>
-          {children}
-          <SettingsDrawer />
+          <UploadProvider>
+            {children}
+            <SettingsDrawer />
+          </UploadProvider>
         </ShellProvider>
       </TooltipProvider>
       <Toaster theme="dark" />

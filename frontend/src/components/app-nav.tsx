@@ -3,7 +3,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { MenuIcon, SettingsIcon } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect } from "react";
 
 import { fetchSettings, fetchStats, SETTINGS_KEY, STATS_KEY } from "@/components/shell/queries";
 import { useShell } from "@/components/shell/shell-context";
@@ -68,8 +69,24 @@ function ReviewAllBadge() {
   );
 }
 
+function useSettingsParam(open: (open: boolean) => void) {
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const requested = params.get("settings") === "1";
+  useEffect(() => {
+    if (!requested) return;
+    open(true);
+    const next = new URLSearchParams(params);
+    next.delete("settings");
+    const search = next.toString();
+    router.replace(search ? `${pathname}?${search}` : pathname, { scroll: false });
+  }, [requested, open, params, pathname, router]);
+}
+
 export function AppHeader() {
   const { setSettingsOpen } = useShell();
+  useSettingsParam(setSettingsOpen);
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur-md">
       <nav
