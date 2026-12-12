@@ -163,8 +163,10 @@ def _not_found(report_id: str) -> ServiceError:
     )
 
 
-async def get_report_or_404(session: AsyncSession, report_id: str) -> Report:
-    report = await repo.get_report(session, report_id)
+async def get_report_or_404(
+    session: AsyncSession, report_id: str, *, lock: bool = False
+) -> Report:
+    report = await repo.get_report(session, report_id, lock=lock)
     if report is None:
         raise _not_found(report_id)
     return report

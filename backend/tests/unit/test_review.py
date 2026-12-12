@@ -24,8 +24,21 @@ async def test_human_review_interrupts_then_records_the_decision() -> None:
     assert "decision" not in paused.values
 
     resume = {"action": "reject", "reason": "dup", "decided_at": "2026-12-10T12:00:00Z"}
-    await compiled.ainvoke(Command(resume=resume), config)
+    events = [
+        chunk
+        async for chunk in compiled.astream(
+            Command(resume=resume), config, stream_mode="custom"
+        )
+    ]
     done = await compiled.aget_state(config)
+
+    assert events == [
+        {
+            "kind": "human_action",
+            "node": "human_review",
+            "payload": {"action": "reject", "reason": "dup"},
+        }
+    ]
 
     decision = done.values["decision"]
     assert decision.action == "reject"

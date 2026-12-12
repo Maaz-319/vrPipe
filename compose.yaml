@@ -26,6 +26,8 @@ services:
       - fastembed_cache:/fastembed_cache
       - ./knowledge:/knowledge:ro
       - ./targets/vampi:/targets/vampi:ro
+      - ./evals:/evals:ro
+      - ./evals/results:/evals/results
     extra_hosts:
       - "host.docker.internal:host-gateway"
     networks: [app_net, runner_net]

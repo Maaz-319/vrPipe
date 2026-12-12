@@ -104,7 +104,7 @@ Every part should report `ok`. If `omniroute` shows `error`, OmniRoute isn't run
 
 ```bash
 uv sync
-uv run ruff check . && uv run ruff format --check . && uv run pyright
+uv run ruff check . ../evals && uv run ruff format --check . ../evals && uv run pyright
 uv run pytest -m "not integration"
 ```
 
@@ -159,3 +159,41 @@ docker compose down
 ```
 
 Add `-v` to also delete the database and the embedding cache. After that, run setup steps 5 and 6 again.
+
+## Evals
+
+The eval contract (datasets, records, metrics) is `docs/my/technical_plan.md` §17. Every person runs on their own machine against their own VAmPI and runner.
+
+Check the labels after you change anything in `evals/dataset/` (CI runs this too). From the repo root:
+
+```bash
+PYTHONPATH=backend uv run --project backend python evals/check_labels.py
+```
+
+Add `--strict` to also fail on reports that nobody has reviewed yet.
+
+Push both splits to your LangSmith account (needs `LANGSMITH_API_KEY`):
+
+```bash
+docker compose exec -e PYTHONPATH=/app backend uv run python /evals/sync_dataset.py
+```
+
+Run an experiment. Commit your `backend/` and `knowledge/` changes first, and rebuild the backend image if backend code changed:
+
+```bash
+scripts/run_eval.sh --target full --rag on --run 1 --split dev --ran-by <your initials>
+scripts/run_eval.sh --target full --rag off --run 1 --ran-by <your initials>
+scripts/run_eval.sh --target llm_only --run 1 --ran-by <your initials>
+```
+
+- One JSON record per report lands in `evals/results/runs/<eval_version>/<experiment>/run<N>/`. Stopping the run and starting it again with the same arguments skips the finished reports and retries infra errors.
+- `--only E-001,E-002` runs a few reports. The test split refuses reports whose label has no `reviewed_by`.
+- Don't process reports through the UI while an eval runs on the same machine: the sandbox lock only works inside one process.
+
+Score the records and write `evals/results/latest.json`, which the Eval page reads:
+
+```bash
+PYTHONPATH=backend:evals uv run --project backend python evals/export_results.py
+```
+
+Add `--split dev` to score the dev split instead. Commit records through a `chore/eval-run<N>_<name>` PR.

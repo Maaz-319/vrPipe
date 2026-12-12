@@ -9,7 +9,7 @@ from sse_starlette import EventSourceResponse, ServerSentEvent
 from app import fixtures
 from app.agent.schemas.enums import ReportSort, Severity, Status, Verdict
 from app.api.deps import get_events, get_graph, get_jobs
-from app.api.problems import PROBLEM_RESPONSES, ProblemError, problem_responses
+from app.api.problems import PROBLEM_RESPONSES, problem_responses
 from app.db.session import get_session
 from app.schemas.events import ReportEventEnvelope
 from app.schemas.reports import (
@@ -136,18 +136,15 @@ async def stream_events(
     "/{report_id}/decision",
     status_code=status.HTTP_202_ACCEPTED,
     operation_id="decideReport",
+    responses=problem_responses(409, 422),
 )
 async def decide_report(
-    report_id: ReportId, body: DecisionRequest, session: Session
+    report_id: ReportId,
+    body: DecisionRequest,
+    session: Session,
+    jobs: Annotated[JobRunner, Depends(get_jobs)],
 ) -> ReportStatusResponse:
-    await reports.get_report_or_404(session, report_id)
-    if body.action == "reject" and not body.reason:
-        raise ProblemError(
-            "reason_required", "A reason is required to reject", report_id=report_id
-        )
-    return ReportStatusResponse(
-        id=report_id, status="processing" if body.action == "approve" else "rejected"
-    )
+    return await submissions.decide_report(session, jobs, report_id, body)
 
 
 @router.post(

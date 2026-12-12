@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     LANGSMITH_API_KEY: str = ""
     LANGSMITH_PROJECT: str = "vrpipe-dev"
     LANGSMITH_DATASET: str = "vrpipe-eval-v1"
+    LANGSMITH_DEV_DATASET: str = "vrpipe-dev-v1"
 
     GITHUB_TOKEN: str = ""
     GITHUB_REPO: str = "Maaz-319/VAmPI"
@@ -43,6 +44,7 @@ class Settings(BaseSettings):
     FASTEMBED_CACHE_DIR: str = "/fastembed_cache"
     KNOWLEDGE_DIR: str = "/knowledge"
     VAMPI_DIR: str = "/targets/vampi"
+    EVALS_DIR: str = "/evals"
 
     @property
     def sqlalchemy_url(self) -> str:

@@ -30,12 +30,15 @@ jobs:
           filters: |
             backend:
               - 'backend/**'
+              - 'evals/**/*.py'
             runner:
               - 'runner/**'
             frontend:
               - 'frontend/**'
             labels:
               - 'evals/dataset/**'
+              - 'evals/labels.py'
+              - 'evals/check_labels.py'
 
   policy:
     runs-on: ubuntu-latest
@@ -66,8 +69,8 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --frozen
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
+      - run: uv run ruff check . ../evals
+      - run: uv run ruff format --check . ../evals
       - run: uv run pyright
       - name: pytest (exit 5 = no tests yet)
         run: uv run pytest -m "not integration" || [ $? -eq 5 ]
@@ -116,14 +119,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
       - uses: astral-sh/setup-uv@v10.4.2
-      - name: check labels (skipped until evals/check_labels.py exists)
-        run: |
-          if [ -f evals/check_labels.py ]; then
-            uv run python evals/check_labels.py
-          else
-            echo "evals/check_labels.py not found, skipping"
-          fi
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+        working-directory: backend
+      - run: uv run --project backend python evals/check_labels.py
+        env:
+          PYTHONPATH: backend
 
   ci-ok:
     if: always()
