@@ -21,8 +21,9 @@ import { api } from "@/lib/api/client";
 import { unwrap } from "@/lib/problem";
 
 const MAX_BYTES = 100 * 1024;
+const HANDOFF_TIMEOUT_MS = 4000;
 
-type UploadState = { pickFile: () => void; uploading: boolean };
+type UploadState = { pickFile: () => void; uploading: boolean; handoff: (reportId: string) => void };
 
 const UploadContext = createContext<UploadState | null>(null);
 
@@ -48,6 +49,7 @@ export function UploadProvider({ children }: { children: ReactNode }) {
   const depth = useRef(0);
   const [dragging, setDragging] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [created, setCreated] = useState<string | null>(null);
 
   const upload = useMutation({
     mutationFn: async (file: File) => {
@@ -57,12 +59,13 @@ export function UploadProvider({ children }: { children: ReactNode }) {
         await api().POST("/api/reports", { body: { file: file.name }, bodySerializer: () => form }),
       );
     },
-    onSuccess: (created) => {
+    onSuccess: (report) => {
       setProblem(null);
       setDragging(false);
-      toast.success(`Uploaded as ${created.id}`);
+      setCreated(report.id);
+      toast.success(`Uploaded as ${report.id}`);
       void queryClient.invalidateQueries({ queryKey: ["reports"] });
-      router.push(`/reports/${encodeURIComponent(created.id)}`);
+      router.push(`/reports/${encodeURIComponent(report.id)}`);
     },
     onError: (error) => setProblem(error.message),
   });
@@ -83,7 +86,14 @@ export function UploadProvider({ children }: { children: ReactNode }) {
     depth.current = 0;
     setDragging(false);
     setProblem(null);
+    setCreated(null);
   }, []);
+
+  useEffect(() => {
+    if (created === null) return;
+    const timer = setTimeout(() => setCreated(null), HANDOFF_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [created]);
 
   const dropEnabled = pathname === "/";
 
@@ -122,7 +132,7 @@ export function UploadProvider({ children }: { children: ReactNode }) {
     };
   }, [dropEnabled, start]);
 
-  const visible = dragging || upload.isPending || problem !== null;
+  const visible = dragging || upload.isPending || problem !== null || created !== null;
 
   useEffect(() => {
     if (!visible) return;
@@ -134,7 +144,14 @@ export function UploadProvider({ children }: { children: ReactNode }) {
   }, [visible, close, upload.isPending]);
 
   const pickFile = useCallback(() => input.current?.click(), []);
-  const value = useMemo(() => ({ pickFile, uploading: upload.isPending }), [pickFile, upload.isPending]);
+  const handoff = useCallback(
+    (reportId: string) => setCreated((current) => (current === reportId ? null : current)),
+    [],
+  );
+  const value = useMemo(
+    () => ({ pickFile, uploading: upload.isPending, handoff }),
+    [pickFile, upload.isPending, handoff],
+  );
 
   return (
     <UploadContext.Provider value={value}>
@@ -172,7 +189,14 @@ export function UploadProvider({ children }: { children: ReactNode }) {
               className="flex w-full max-w-xl flex-col items-center gap-4 rounded-xl border-2 border-dashed border-hold/60 bg-chassis/80 px-8 py-14 text-center"
             >
               <FileUpIcon className="size-10 text-hold" />
-              {upload.isPending ? (
+              {created ? (
+                <>
+                  <motion.span layoutId={`report-id-${created}`} className="font-mono text-2xl text-foreground">
+                    {created}
+                  </motion.span>
+                  <p className="text-sm text-muted-foreground">Starting the run…</p>
+                </>
+              ) : upload.isPending ? (
                 <p className="flex items-center gap-2 text-lg">
                   <span className="size-2 animate-signal-pulse rounded-full bg-hold" />
                   Uploading…

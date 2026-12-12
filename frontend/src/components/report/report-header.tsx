@@ -1,10 +1,12 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
+import { useEffect } from "react";
 
 import { EvidenceLinks, useEvidenceTarget } from "@/components/report/evidence";
 import { StatusBadge } from "@/components/report/status-badge";
 import { ConfidenceTicks } from "@/components/report/verdict-badge";
+import { useUpload } from "@/components/upload/upload-provider";
 import type { ReportDetail, ReportEvent } from "@/lib/api/client";
 import { evidenceRefs } from "@/lib/evidence";
 import {
@@ -47,6 +49,8 @@ export function ReportHeader({
   reveal: boolean;
 }) {
   const reduce = useReducedMotion();
+  const { handoff } = useUpload();
+  useEffect(() => handoff(report.id), [handoff, report.id]);
   const verdictTarget = useEvidenceTarget(evidenceRefs.verdict());
   const detail = report.verdict_detail;
   const verdict = detail?.value ?? report.verdict;
@@ -59,7 +63,9 @@ export function ReportHeader({
     <header className="flex flex-col gap-4 pb-6">
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
         <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
-          <span className="font-mono text-foreground">{report.id}</span>
+          <motion.span layoutId={`report-id-${report.id}`} className="font-mono text-foreground">
+            {report.id}
+          </motion.span>
           <span aria-hidden>·</span>
           <span className="truncate font-mono">{report.filename}</span>
         </span>
