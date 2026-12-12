@@ -6,8 +6,10 @@ import { apiToken, apiUrl } from "@/lib/config";
 
 export type StreamStatus = "connecting" | "open" | "closed" | "error";
 
+export type ReportStream = { events: ReportEvent[]; status: StreamStatus; error: string | null };
+
 type StreamState = {
-  reportId: string;
+  key: string;
   events: ReportEvent[];
   status: StreamStatus;
   error: string | null;
@@ -17,8 +19,8 @@ const RECONNECT_DELAY_MS = 2000;
 
 class FatalStreamError extends Error {}
 
-function initialState(reportId: string): StreamState {
-  return { reportId, events: [], status: "connecting", error: null };
+function initialState(key: string): StreamState {
+  return { key, events: [], status: "connecting", error: null };
 }
 
 function wait(ms: number, signal: AbortSignal): Promise<void> {
@@ -59,9 +61,11 @@ async function reportIsTerminal(reportId: string): Promise<boolean> {
  * Streams a report's audit events (technical_plan §10.3). Replays history, resumes with
  * `Last-Event-ID` after network errors or a server restart. When the server closes the stream it
  * stops only if the report is terminal, so a retried report keeps streaming past its old failure.
+ * Changing `generation` reconnects from the start, e.g. after a retry or a decision.
  */
-export function useReportEvents(reportId: string) {
-  const [state, setState] = useState(() => initialState(reportId));
+export function useReportEvents(reportId: string, generation = 0): ReportStream {
+  const key = `${reportId}:${generation}`;
+  const [state, setState] = useState(() => initialState(key));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -71,7 +75,7 @@ export function useReportEvents(reportId: string) {
     const update = (change: (current: StreamState) => Partial<StreamState>) => {
       if (disposed) return;
       setState((prev) => {
-        const current = prev.reportId === reportId ? prev : initialState(reportId);
+        const current = prev.key === key ? prev : initialState(key);
         return { ...current, ...change(current) };
       });
     };
@@ -127,8 +131,8 @@ export function useReportEvents(reportId: string) {
       disposed = true;
       controller.abort();
     };
-  }, [reportId]);
+  }, [reportId, key]);
 
-  const current = state.reportId === reportId ? state : initialState(reportId);
+  const current = state.key === key ? state : initialState(key);
   return { events: current.events, status: current.status, error: current.error };
 }

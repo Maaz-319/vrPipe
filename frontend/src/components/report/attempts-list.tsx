@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 
 import { AttemptDetail } from "@/components/report/attempt-detail";
 import { Button } from "@/components/ui/button";
@@ -24,12 +24,14 @@ function checkText(passed: boolean | null): string {
 export function AttemptsList({
   reportId,
   attempts,
+  open,
+  onOpenChange,
 }: {
   reportId: string;
   attempts: ReportDetail["attempts"];
+  open: number | null;
+  onOpenChange: (attemptNo: number | null) => void;
 }) {
-  const [open, setOpen] = useState<number | null>(null);
-
   return (
     <Card>
       <CardHeader>
@@ -67,7 +69,7 @@ export function AttemptsList({
                         size="sm"
                         aria-expanded={open === attempt.attempt_no}
                         onClick={() =>
-                          setOpen(open === attempt.attempt_no ? null : attempt.attempt_no)
+                          onOpenChange(open === attempt.attempt_no ? null : attempt.attempt_no)
                         }
                       >
                         {open === attempt.attempt_no ? "Hide" : "Details"}

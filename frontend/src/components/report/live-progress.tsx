@@ -14,7 +14,7 @@ import {
   STATUS_LABELS,
   VERDICT_LABELS,
 } from "@/lib/format";
-import { useReportEvents } from "@/lib/sse";
+import type { ReportStream } from "@/lib/sse";
 
 type StageRun = { id: number; stage: Stage; finished: boolean; durationMs: number | null };
 
@@ -61,9 +61,17 @@ function describe(event: ReportEvent): string | null {
   }
 }
 
-export function LiveProgress({ reportId, running }: { reportId: string; running: boolean }) {
+export function LiveProgress({
+  reportId,
+  running,
+  stream,
+}: {
+  reportId: string;
+  running: boolean;
+  stream: ReportStream;
+}) {
   const queryClient = useQueryClient();
-  const { events, status, error } = useReportEvents(reportId);
+  const { events, status, error } = stream;
   const [showFeed, setShowFeed] = useState(true);
   const seen = useRef(0);
 

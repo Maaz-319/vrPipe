@@ -1,15 +1,28 @@
+"use client";
+
 import type { ReactNode } from "react";
 import Markdown from "react-markdown";
 
+import { EvidenceLinks, useEvidenceTarget } from "@/components/report/evidence";
 import { VerdictBadge } from "@/components/report/verdict-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ReportDetail } from "@/lib/api/client";
+import { evidenceRefs } from "@/lib/evidence";
 import { CONFIDENCE_LABELS } from "@/lib/format";
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+export function Section({
+  title,
+  evidenceRef,
+  children,
+}: {
+  title: ReactNode;
+  evidenceRef?: string;
+  children: ReactNode;
+}) {
+  const target = useEvidenceTarget(evidenceRef ?? "");
   return (
-    <Card>
+    <Card id={evidenceRef ? target.id : undefined} className={target.className}>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
       </CardHeader>
@@ -18,13 +31,25 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function NotReached() {
+export function NotReached() {
   return <p className="text-muted-foreground">Not reached yet.</p>;
 }
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+export function Field({
+  label,
+  evidenceRef,
+  children,
+}: {
+  label: string;
+  evidenceRef?: string;
+  children: ReactNode;
+}) {
+  const target = useEvidenceTarget(evidenceRef ?? "");
   return (
-    <div className="grid gap-1 sm:grid-cols-[12rem_1fr]">
+    <div
+      id={evidenceRef ? target.id : undefined}
+      className={`grid gap-1 sm:grid-cols-[12rem_1fr] ${target.className}`}
+    >
       <dt className="text-muted-foreground">{label}</dt>
       <dd>{children}</dd>
     </div>
@@ -47,21 +72,21 @@ export function FactsCard({ facts }: { facts: ReportDetail["facts"] }) {
     <Section title="Extracted facts">
       {facts ? (
         <dl className="flex flex-col gap-2">
-          <Field label="Title">{facts.title}</Field>
-          <Field label="Class">{facts.vuln_class}</Field>
-          <Field label="Endpoints">
+          <Field label="Title" evidenceRef={evidenceRefs.fact("title")}>{facts.title}</Field>
+          <Field label="Class" evidenceRef={evidenceRefs.fact("vuln_class")}>{facts.vuln_class}</Field>
+          <Field label="Endpoints" evidenceRef={evidenceRefs.fact("endpoints")}>
             <List items={facts.endpoints.map((e) => `${e.method ?? "?"} ${e.path}`)} />
           </Field>
-          <Field label="Required role">{facts.required_role}</Field>
-          <Field label="Preconditions">
+          <Field label="Required role" evidenceRef={evidenceRefs.fact("required_role")}>{facts.required_role}</Field>
+          <Field label="Preconditions" evidenceRef={evidenceRefs.fact("preconditions")}>
             <List items={facts.preconditions} />
           </Field>
-          <Field label="Steps">
+          <Field label="Steps" evidenceRef={evidenceRefs.fact("steps")}>
             <List items={facts.steps} />
           </Field>
-          <Field label="Claimed impact">{facts.claimed_impact}</Field>
-          <Field label="Expected secure behavior">{facts.expected_secure_behavior}</Field>
-          <Field label="Claimed severity">{facts.claimed_severity ?? "Not stated"}</Field>
+          <Field label="Claimed impact" evidenceRef={evidenceRefs.fact("claimed_impact")}>{facts.claimed_impact}</Field>
+          <Field label="Expected secure behavior" evidenceRef={evidenceRefs.fact("expected_secure_behavior")}>{facts.expected_secure_behavior}</Field>
+          <Field label="Claimed severity" evidenceRef={evidenceRefs.fact("claimed_severity")}>{facts.claimed_severity ?? "Not stated"}</Field>
         </dl>
       ) : (
         <NotReached />
@@ -72,7 +97,7 @@ export function FactsCard({ facts }: { facts: ReportDetail["facts"] }) {
 
 export function ScreeningCard({ screening }: { screening: ReportDetail["screening"] }) {
   return (
-    <Section title="Screening">
+    <Section title="Screening" evidenceRef={evidenceRefs.screening()}>
       {screening ? (
         <dl className="flex flex-col gap-2">
           <Field label="Decision">
@@ -105,7 +130,7 @@ export function ScreeningCard({ screening }: { screening: ReportDetail["screenin
 
 export function VerdictCard({ verdict }: { verdict: ReportDetail["verdict_detail"] }) {
   return (
-    <Section title="Verdict">
+    <Section title="Verdict" evidenceRef={evidenceRefs.verdict()}>
       {verdict ? (
         <dl className="flex flex-col gap-2">
           <Field label="Verdict">
@@ -118,6 +143,11 @@ export function VerdictCard({ verdict }: { verdict: ReportDetail["verdict_detail
           <Field label="Rule">
             <code>{verdict.rule_id}</code>
           </Field>
+          {verdict.evidence_refs.length > 0 && (
+            <Field label="Evidence">
+              <EvidenceLinks refs={verdict.evidence_refs} />
+            </Field>
+          )}
         </dl>
       ) : (
         <NotReached />
