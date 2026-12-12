@@ -256,7 +256,7 @@ def test_build_evidence_index_lists_every_ref_family() -> None:
         == "attempt-1-baseline-run-1-step-0"
     )
     assert index["code:models/user_model.py#json"].ui_anchor == (
-        "code-models-user_model.py-json"
+        "code-models-user_model-py-json"
     )
     assert index["cvss:AV"].kind == "cvss"
     assert index["dup:VR-0007"].kind == "dup"
@@ -277,7 +277,7 @@ def test_build_evidence_index_skips_null_facts_and_absent_sections() -> None:
     assert "verdict" in index
 
 
-def test_check_claims_flags_only_claims_without_a_valid_ref() -> None:
+def test_check_claims_drops_invented_refs_and_flags_claims_left_empty() -> None:
     index = summary.build_evidence_index(_state())
     out = SummaryOut(
         headline="Confirmed BOLA",
@@ -304,7 +304,8 @@ def test_check_claims_flags_only_claims_without_a_valid_ref() -> None:
         True,
         False,
     ]
-    assert result.what_was_reported[1].evidence_refs == ["attempt:99"]
+    assert result.what_was_reported[1].evidence_refs == []
+    assert result.what_was_reported[3].evidence_refs == ["screening"]
     assert result.model == "small"
 
 
@@ -374,6 +375,9 @@ async def test_summary_node_returns_summary_and_index() -> None:
     user = model.seen[0][1].content
     assert isinstance(user, str)
     assert "<untrusted_report>" in user
+    assert "<untrusted_response><attempts>" in user
+    assert "<untrusted_history><duplicates>" in user
+    assert '"target": "vulnerable"' not in user
     assert "<evidence>" in user
 
 

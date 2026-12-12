@@ -1,7 +1,9 @@
 import json
+import re
 
 from app.agent.events import emit_llm_call
 from app.agent.llm import structured
+from app.agent.middleware.injection_guard import wrap_untrusted_report
 from app.agent.prompt_loader import load_prompt
 from app.agent.schemas.domain import (
     Claim,
@@ -19,6 +21,7 @@ FACT_FIELDS = tuple(
     name for name in ReportFacts.model_fields if name not in {"model", "facts_text"}
 )
 TARGET_NAMES: dict[RunTarget, str] = {"vulnerable": "baseline", "secure": "candidate"}
+UNSAFE_ANCHOR_CHARS = re.compile(r"[^A-Za-z0-9_-]")
 
 
 class MissingSummaryInput(KeyError):
@@ -81,17 +84,16 @@ def build_evidence_index(state: VrState) -> dict[str, EvidenceItem]:
 def check_claims(
     out: SummaryOut, index: dict[str, EvidenceItem], *, model: str
 ) -> Summary:
-    """Mark a claim unsupported when none of the refs it cites exist in the index."""
+    """Drop cited refs that are not in the index, and mark a claim unsupported when none are left."""
 
     def checked(claims: list[ClaimOut]) -> list[Claim]:
-        return [
-            Claim(
-                text=claim.text,
-                evidence_refs=claim.evidence_refs,
-                unsupported=not any(ref in index for ref in claim.evidence_refs),
+        result = []
+        for claim in claims:
+            refs = [ref for ref in claim.evidence_refs if ref in index]
+            result.append(
+                Claim(text=claim.text, evidence_refs=refs, unsupported=not refs)
             )
-            for claim in claims
-        ]
+        return result
 
     return Summary(
         headline=out.headline,
@@ -112,13 +114,17 @@ def build_summary_message(state: VrState, index: dict[str, EvidenceItem]) -> str
     parts = [f"<report_facts>{_facts_json(state)}</report_facts>"]
     report_md = state.get("report_md")
     if report_md:
-        parts.append(f"<untrusted_report>\n{report_md}\n</untrusted_report>")
+        parts.append(wrap_untrusted_report(report_md))
     screening = state.get("screening")
     if screening is not None:
         parts.append(f"<screening>{screening.model_dump_json()}</screening>")
     attempts = state.get("attempts", [])
     if attempts:
-        parts.append(f"<attempts>{json.dumps(_attempts_payload(attempts))}</attempts>")
+        parts.append(
+            "<untrusted_response>"
+            f"<attempts>{json.dumps(_attempts_payload(attempts))}</attempts>"
+            "</untrusted_response>"
+        )
     cvss = state.get("cvss")
     if cvss is not None:
         parts.append(f"<cvss>{cvss.model_dump_json()}</cvss>")
@@ -134,7 +140,9 @@ def build_summary_message(state: VrState, index: dict[str, EvidenceItem]) -> str
     ):
         if items:
             parts.append(
+                "<untrusted_history>"
                 f"<{tag}>{json.dumps([item.model_dump() for item in items])}</{tag}>"
+                "</untrusted_history>"
             )
     verdict = state.get("verdict")
     if verdict is not None:
@@ -178,7 +186,7 @@ def _runs_payload(calibrate: CalibrateResult | None) -> list[dict]:
         return []
     return [
         {
-            "target": run.target,
+            "target": TARGET_NAMES[run.target],
             "run_no": run.run_no,
             "status": run.status,
             "failed_step": run.failed_step,
@@ -204,7 +212,7 @@ def _exchanges_payload(calibrate: CalibrateResult | None) -> list[dict]:
     return [
         {
             "seq": exchange.seq,
-            "target": exchange.target,
+            "target": TARGET_NAMES[exchange.target],
             "method": exchange.method,
             "path": exchange.path,
             "status": exchange.status,
@@ -269,4 +277,4 @@ def _add_ref(
 
 
 def _anchor(ref: str) -> str:
-    return ref.replace("/", "-").replace(":", "-").replace("#", "-")
+    return UNSAFE_ANCHOR_CHARS.sub("-", ref)
