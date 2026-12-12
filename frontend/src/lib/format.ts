@@ -1,4 +1,4 @@
-import type { Confidence, Severity, Stage, Status, Verdict } from "@/lib/api/client";
+import type { Confidence, Schemas, Severity, Stage, Status, Verdict } from "@/lib/api/client";
 
 export const STATUS_LABELS: Record<Status, string> = {
   uploaded: "Uploaded",
@@ -113,6 +113,30 @@ export function isRunningStatus(status: Status): boolean {
 export function isConfirmed(verdict: Verdict | null | undefined): boolean {
   return verdict === "confirmed_fix_verified" || verdict === "confirmed_not_fixed";
 }
+
+export type AttemptOutcome = Schemas["AttemptSummaryDto"]["outcome"];
+
+export const OUTCOME_LABELS: Record<AttemptOutcome, string> = {
+  precheck_failed: "Precheck failed",
+  claim_check_failed: "Claim check failed",
+  spec_error: "Spec error",
+  setup_failed: "Setup failed",
+  not_vulnerable: "Not vulnerable",
+  red_not_fixed: "Vulnerable, not fixed",
+  red_fix_verified: "Vulnerable, fix verified",
+  unstable: "Unstable",
+};
+
+export const OUTCOME_SIGNAL: Record<AttemptOutcome, Signal> = {
+  precheck_failed: "caution",
+  claim_check_failed: "caution",
+  spec_error: "caution",
+  setup_failed: "caution",
+  not_vulnerable: "pass",
+  red_not_fixed: "fault",
+  red_fix_verified: "fault",
+  unstable: "caution",
+};
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",

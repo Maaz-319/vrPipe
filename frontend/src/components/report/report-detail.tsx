@@ -19,7 +19,7 @@ import { LiveProgress } from "@/components/report/live-progress";
 import { ReportAndFactsSection } from "@/components/report/report-cards";
 import { ReportHeader } from "@/components/report/report-header";
 import { DecisionCard, PrCard, ReviewActions } from "@/components/report/review-actions";
-import { ReportSection, SECTION_ORDER, type SectionKey } from "@/components/report/section";
+import { ReportSection, SECTION_IDS, SECTION_ORDER, type SectionKey } from "@/components/report/section";
 import { SectionRail } from "@/components/report/section-rail";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -60,6 +60,13 @@ export function ReportDetailView() {
   const [streamKey, setStreamKey] = useState(0);
   const [openAttempt, setOpenAttempt] = useState<number | null>(null);
   const stream = useReportEvents(id, streamKey);
+
+  const openAttemptSection = (attemptNo: number) => {
+    setOpenAttempt(attemptNo);
+    document
+      .getElementById(SECTION_IDS.reproduction)
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   const refresh = () => {
     setStreamKey((key) => key + 1);
@@ -137,8 +144,14 @@ export function ReportDetailView() {
           {data.pr && <PrCard reportId={id} pr={data.pr} />}
         </div>
 
-        <div className="mb-8">
-          <LiveProgress key={streamKey} reportId={id} running={running} stream={stream} />
+        <div className="mb-10">
+          <LiveProgress
+            key={streamKey}
+            reportId={id}
+            running={running}
+            stream={stream}
+            onAttempt={openAttemptSection}
+          />
         </div>
 
         <div className="grid gap-8 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-12">
