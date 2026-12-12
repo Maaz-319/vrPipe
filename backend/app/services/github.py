@@ -13,6 +13,8 @@ from pydantic import BaseModel, SecretStr, ValidationError
 from app.schemas.reports import PrStatusResponse
 
 STATUS_TTL_SECONDS = 30
+PUBLIC_STATUS_TTL_SECONDS = 180
+FETCH_DEADLINE_SECONDS = 20
 STATUS_CACHE_SIZE = 512
 REQUEST_TIMEOUT_SECONDS = 10
 MAX_RETRIES = 3
@@ -59,7 +61,12 @@ class _CheckPage(BaseModel):
 
 
 class GitHubService:
-    """Read GitHub pull request state and checks."""
+    """Read GitHub pull request state and checks.
+
+    With a token every call is authenticated and cached for 30 s. Without one, calls
+    use GitHub's 60/hour anonymous limit, so results are cached for 180 s and the
+    legacy commit status call is skipped (checks come from check-runs only).
+    """
 
     def __init__(self, http: httpx.AsyncClient, repo: str, token: SecretStr) -> None:
         if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", repo):
@@ -68,6 +75,10 @@ class GitHubService:
         self._api = f"https://api.github.com/repos/{repo}"
         self._web = f"https://github.com/{repo}"
         self._token = token
+        self._authenticated = bool(token.get_secret_value())
+        self._ttl = (
+            STATUS_TTL_SECONDS if self._authenticated else PUBLIC_STATUS_TTL_SECONDS
+        )
         self._cache: OrderedDict[str, tuple[int, float, PrStatusResponse]] = (
             OrderedDict()
         )
@@ -81,10 +92,9 @@ class GitHubService:
         *,
         params: dict[str, str | int] | None = None,
         allow_not_found: bool = False,
-        public: bool = False,
     ) -> httpx.Response:
         headers = {"Accept": "application/vnd.github+json"}
-        if self._token and not public:
+        if self._authenticated:
             headers["Authorization"] = f"Bearer {self._token.get_secret_value()}"
         try:
             response = await self._http.get(
@@ -145,8 +155,12 @@ class GitHubService:
             if cached is not None and cached[0] == number and cached[1] > monotonic():
                 self._cache.move_to_end(report_id)
                 return cached[2].model_copy()
-            result = await self._fetch_with_retry(number)
-            self._cache[report_id] = (number, monotonic() + STATUS_TTL_SECONDS, result)
+            try:
+                async with asyncio.timeout(FETCH_DEADLINE_SECONDS):
+                    result = await self._fetch_with_retry(number)
+            except TimeoutError:
+                raise GitHubError("GitHub took too long to answer") from None
+            self._cache[report_id] = (number, monotonic() + self._ttl, result)
             self._cache.move_to_end(report_id)
             if len(self._cache) > STATUS_CACHE_SIZE:
                 self._cache.popitem(last=False)
@@ -159,17 +173,17 @@ class GitHubService:
         pull = _PullRequest.model_validate_json(response.content)
         url = f"{self._web}/pull/{number}"
         ref = quote(pull.head.sha, safe="")
-        combined = await self._get(f"commits/{ref}/status", public=True)
-        status = _CombinedStatus.model_validate_json(combined.content)
-        checks: Literal["pending", "success", "failure", "none"] = (
-            status.state if status.total_count else "none"
-        )
+        checks: Literal["pending", "success", "failure", "none"] = "none"
+        if self._authenticated:
+            combined = await self._get(f"commits/{ref}/status")
+            status = _CombinedStatus.model_validate_json(combined.content)
+            if status.total_count:
+                checks = status.state
         page = 1
         while True:
             response = await self._get(
                 f"commits/{ref}/check-runs",
                 params={"filter": "latest", "per_page": 100, "page": page},
-                public=True,
             )
             for run in _CheckPage.model_validate_json(response.content).check_runs:
                 if run.status == "completed" and run.conclusion not in {

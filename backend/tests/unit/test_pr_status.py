@@ -23,7 +23,9 @@ PR_URL = "https://github.com/example/synthetic/pull/7"
 
 @asynccontextmanager
 async def status_client(
-    handler: Callable[[httpx.Request], httpx.Response], number: int | None = 7
+    handler: Callable[[httpx.Request], httpx.Response],
+    number: int | None = 7,
+    token: str = TOKEN,
 ) -> AsyncIterator[httpx.AsyncClient]:
     report = Report(
         id=REPORT_ID, source="app", status="approved_closed", original_md="Synthetic"
@@ -31,7 +33,7 @@ async def status_client(
     report.pr_number = number
     app = create_app()
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as upstream:
-        github = GitHubService(upstream, "example/synthetic", SecretStr(TOKEN))
+        github = GitHubService(upstream, "example/synthetic", SecretStr(token))
 
         async def get_synthetic_github() -> GitHubService:
             return github
@@ -81,7 +83,7 @@ async def test_pr_status_combines_checks_and_caches_for_30_seconds(
                     "head": {"sha": "synthetic-commit"},
                 },
             )
-        assert "authorization" not in request.headers
+        assert request.headers["authorization"] == f"Bearer {TOKEN}"
         if path.endswith("/commits/synthetic-commit/status"):
             return httpx.Response(200, json={"state": "success", "total_count": 1})
         assert path.endswith("/commits/synthetic-commit/check-runs")
@@ -158,3 +160,61 @@ async def test_pr_status_sanitizes_errors_and_retries_transient_failures(
     assert response.headers["content-type"] == "application/problem+json"
     assert response.json()["code"] == "github_unavailable"
     assert TOKEN not in response.text
+
+
+async def test_pr_status_without_a_token_skips_status_and_caches_for_180_seconds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = 0
+    paths: list[str] = []
+    monkeypatch.setattr("app.services.github.monotonic", lambda: clock)
+
+    def github(request: httpx.Request) -> httpx.Response:
+        assert "authorization" not in request.headers
+        path = request.url.path
+        paths.append(path)
+        if path.endswith("/pulls/7"):
+            return httpx.Response(
+                200,
+                json={
+                    "state": "open",
+                    "merged": False,
+                    "head": {"sha": "synthetic-commit"},
+                },
+            )
+        assert path.endswith("/commits/synthetic-commit/check-runs")
+        return httpx.Response(
+            200,
+            json={"check_runs": [{"status": "completed", "conclusion": "success"}]},
+        )
+
+    async with status_client(github, token="") as client:
+        first = await client.get(ROUTE)
+        assert first.status_code == 200
+        assert first.json()["checks"] == "success"
+        assert not any(path.endswith("/status") for path in paths)
+        reads = len(paths)
+
+        clock = 179
+        await client.get(ROUTE)
+        assert len(paths) == reads
+
+        clock = 180
+        await client.get(ROUTE)
+        assert len(paths) == 2 * reads
+
+
+async def test_pr_status_gives_up_after_the_overall_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("app.services.github.FETCH_DEADLINE_SECONDS", 0.01)
+
+    def github(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503)
+
+    async with status_client(github) as client:
+        response = await client.get(ROUTE)
+
+    assert response.status_code == 502
+    assert response.json()["code"] == "github_unavailable"
+    assert "took too long" in response.text
