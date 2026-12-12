@@ -276,3 +276,17 @@ PYTHONPATH=backend:evals uv run --project backend python evals/export_results.py
 ```
 
 Add `--split dev` to score the dev split instead. Then open http://localhost:3000/eval to see the metrics per experiment, the confusion matrix and the per-report results. Commit records through a `chore/eval-run<N>_<name>` PR.
+
+### Seeing results in LangSmith
+
+Your eval traces land in the `vrpipe-eval` project of your own account. To see everyone's runs scored in one place, the repo owner uploads the merged records into their account as LangSmith experiments:
+
+```bash
+docker compose exec -e PYTHONPATH=/app backend uv run python /evals/push_experiments.py
+```
+
+- Run `sync_dataset.py` first, so the dataset exists.
+- Each run folder of the current `eval_version` becomes one experiment, for example `full_rag_on run1 test 3fa9c01b2e`, linked to `vrpipe-eval-v1`.
+- Every report row gets scores like `verdict_correct`, `false_confirm`, `extraction_match` and `injection_pass`. The run totals (accuracy, Confirmed precision, recall and F1) sit in the experiment metadata.
+- Open the dataset's **Experiments** tab, tick 2 or more experiments and click **Compare** to see them report by report. Each row links to the original trace in `trace_url`.
+- Running it again replaces experiments with the same name. Add `--split dev` for the dev split.
