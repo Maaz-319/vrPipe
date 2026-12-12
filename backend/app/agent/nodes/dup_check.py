@@ -28,6 +28,7 @@ from app.rag.types import (
 from app.runner_client import Runner
 
 MAX_COVERED_RUNS = 3
+COVERED_RUN_TOOL = "covered_run"
 
 
 class MissingDupCheckInput(KeyError):
@@ -180,7 +181,8 @@ async def find_history_candidates(
     methods = doc.metadata["methods"]
     raw_exact = []
     if operations and methods:
-        raw_exact = await store.get_by_filter(
+        raw_exact = await exact_hits(
+            store,
             HISTORY,
             {
                 **filters,
@@ -190,8 +192,7 @@ async def find_history_candidates(
         )
     semantic = by_report(raw_semantic, doc.source_id)
     exact = by_report(raw_exact, doc.source_id)
-    if explain:
-        log_retrieval(HISTORY, [*raw_exact, *raw_semantic], current_id=doc.source_id)
+    log_retrieval(HISTORY, [*raw_exact, *raw_semantic], current_id=doc.source_id)
     semantic = {
         report_id: hit
         for report_id, hit in semantic.items()
@@ -233,15 +234,15 @@ async def find_saved_spec_candidates(
     methods = doc.metadata["methods"]
     raw_exact = []
     if operations and methods:
-        raw_exact = await store.get_by_filter(
+        raw_exact = await exact_hits(
+            store,
             SAVED_SPECS,
             {
                 "operation_ids": {"$overlap": operations},
                 "methods": {"$overlap": methods},
             },
         )
-    if explain and (raw_semantic or raw_exact):
-        log_retrieval(SAVED_SPECS, [*raw_exact, *raw_semantic])
+    log_retrieval(SAVED_SPECS, [*raw_exact, *raw_semantic])
     semantic = {
         spec_id: hit
         for spec_id, hit in by_spec(raw_semantic).items()
@@ -264,6 +265,12 @@ async def find_saved_spec_candidates(
     return sorted(candidates, key=lambda item: (-item.hit.score, item.spec_id))
 
 
+async def exact_hits(store: Retriever, collection: str, filters: dict) -> list[Hit]:
+    """Operation and method matches. They have no similarity, so they score 0.0 and rank after semantic matches."""
+    hits = await store.get_by_filter(collection, filters)
+    return [hit.model_copy(update={"score": 0.0}) for hit in hits]
+
+
 def log_retrieval(
     collection: str, hits: list[Hit], *, current_id: str | None = None
 ) -> None:
@@ -272,6 +279,8 @@ def log_retrieval(
         for hit in hits
         if current_id is None or hit.metadata["report_id"] != current_id
     }
+    if not scores:
+        return
     emit(
         "retrieval",
         {
@@ -289,10 +298,12 @@ async def judge_candidates(
     specs: dict[str, SpecCandidate],
 ) -> dict[str, CandidateJudgementOut]:
     offered: dict[str, HistoryCandidate | SpecCandidate] = {**reports, **specs}
-    blocks = [f"<untrusted_report>\n{escape(facts_text)}\n</untrusted_report>"]
+    blocks = [
+        f"<untrusted_report>\n{escape(facts_text, quote=False)}\n</untrusted_report>"
+    ]
     blocks.extend(
         f'<untrusted_history id="{escape(ref)}">\n'
-        f"{escape(candidate.hit.payload)}\n</untrusted_history>"
+        f"{escape(candidate.hit.payload, quote=False)}\n</untrusted_history>"
         for ref, candidate in offered.items()
     )
     result = await structured(
@@ -355,11 +366,29 @@ async def run_covered_specs(
 
 
 async def run_covered_spec(candidate: SpecCandidate, runner: Runner) -> CoveredMatch:
+    emit(
+        "tool_call",
+        {"tool": COVERED_RUN_TOOL, "args_preview": candidate.spec_id},
+        node="dup_check",
+    )
     result = await runner.run(candidate.hit.payload, "vulnerable")
-    return CoveredMatch.from_recorded_run(
+    match = CoveredMatch.from_recorded_run(
         spec_id=candidate.spec_id,
         report_id=str(candidate.hit.metadata["report_id"]),
-        run_ref=f"run:{candidate.spec_id}",
+        run_ref=f"covered:{candidate.spec_id}",
         target="vulnerable",
         result=result,
     )
+    emit(
+        "tool_result",
+        {
+            "tool": COVERED_RUN_TOOL,
+            "ok": match.covered,
+            "summary": (
+                f"status={result.status} failed_step={result.failed_step} "
+                f"oracle={result.failed_step_is_oracle}"
+            ),
+        },
+        node="dup_check",
+    )
+    return match

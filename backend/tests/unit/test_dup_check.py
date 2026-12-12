@@ -4,16 +4,16 @@ from unittest.mock import MagicMock, create_autospec, patch
 import pytest
 from langchain_core.messages import AIMessage
 
-from app.agent.nodes.dup_check import dup_check
+from app.agent.nodes.dup_check import dup_check, find_saved_spec_candidates
 from app.agent.routing import route_after_dup_check
 from app.agent.sandbox import RUNNER_CONFIG_KEY
 from app.agent.schemas.domain import EndpointMapping, ReportFacts, Screening
 from app.agent.schemas.enums import ReportSource, Verdict
 from app.agent.state import VrState
 from app.agent.verdict import decide
-from app.rag.retriever import FixedDataRetriever
+from app.rag.retriever import FixedDataRetriever, Retriever
 from app.rag.runtime import STORE_CONFIG_KEY, RagStore
-from app.rag.types import HISTORY, SAVED_SPECS, Hit
+from app.rag.types import HISTORY, SAVED_SPECS, Hit, SourceDoc
 from app.runner_client import FakeRunner
 from tests.conftest import ToolCallingFake, synthetic_collections
 
@@ -210,9 +210,9 @@ async def test_union_classifies_and_judges_confirmed_reports_only() -> None:
         (entry.report_id, entry.match_kind, entry.score, entry.confirmed)
         for entry in update["duplicates"]
     ] == [
-        ("SEED-002", "exact", 1.0, False),
         ("SEED-001", "both", 0.91, True),
         ("SEED-004", "semantic", 0.70, False),
+        ("SEED-002", "exact", 0.0, False),
     ]
     assert [entry.report_id for entry in update["related"]] == ["SEED-003"]
     assert update.get("covered_by") == []
@@ -272,7 +272,7 @@ async def test_rag_off_uses_only_exact_seed_matches_and_skips_model(
             },
         )
     get_model.assert_not_called()
-    writer.assert_not_called()
+    assert writer.call_count == (1 if with_related else 0)
     store.search.assert_not_called()
     assert "related" in update
     assert [(entry.report_id, entry.match_kind) for entry in update["related"]] == (
@@ -317,3 +317,28 @@ async def test_combined_judgement_keeps_a_confirmed_duplicate_ahead_of_a_rejecte
     assert isinstance(message, str)
     assert '<untrusted_history id="report:SEED-004">' in message
     assert '<untrusted_history id="spec:SEED-001">' in message
+
+
+async def test_exact_only_specs_score_zero_and_rank_after_semantic_ones() -> None:
+    store = create_autospec(Retriever, instance=True)
+    store.search.return_value = [spec_hit("SEED-002", 0.6)]
+    store.get_by_filter.return_value = [spec_hit("SEED-001", 1.0)]
+    doc = SourceDoc(
+        source_id=CURRENT,
+        text="catalog item",
+        metadata={"operation_ids": ["getCatalogItem"], "methods": ["GET"]},
+    )
+
+    with patch("app.agent.events.get_stream_writer", autospec=True):
+        candidates = await find_saved_spec_candidates(
+            store,
+            COLLECTIONS[SAVED_SPECS],
+            doc,
+            rag_enabled=True,
+            explain=False,
+        )
+
+    assert [(item.spec_id, item.match_kind, item.hit.score) for item in candidates] == [
+        ("SEED-002", "semantic", 0.6),
+        ("SEED-001", "exact", 0.0),
+    ]

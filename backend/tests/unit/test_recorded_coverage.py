@@ -155,7 +155,7 @@ async def test_dup_check_runs_a_confirmed_spec_on_vulnerable_vampi() -> None:
     assert (covered.spec_id, covered.report_id, covered.run_ref) == (
         "SEED-001",
         "SEED-001",
-        "run:SEED-001",
+        "covered:SEED-001",
     )
     assert covered.covered
     assert update.get("duplicates") == [] and update.get("related") == []
@@ -166,10 +166,16 @@ async def test_dup_check_runs_a_confirmed_spec_on_vulnerable_vampi() -> None:
     assert verdict.evidence_refs == ["covered:SEED-001"]
     assert [event["kind"] for event in events] == [
         "retrieval",
-        "retrieval",
         "llm_call",
+        "tool_call",
+        "tool_result",
     ]
-    assert events[1]["payload"]["collection"] == "saved_specs"
+    assert events[0]["payload"]["collection"] == "saved_specs"
+    assert events[3]["payload"] == {
+        "tool": "covered_run",
+        "ok": True,
+        "summary": "status=failed failed_step=1 oracle=True",
+    }
 
 
 async def test_a_confirmed_spec_that_does_not_fail_its_oracle_is_not_covered() -> None:
@@ -177,9 +183,14 @@ async def test_a_confirmed_spec_that_does_not_fail_its_oracle_is_not_covered() -
     model = judgement_answer(("spec:SEED-001", True))
     runner = create_autospec(Runner, instance=True)
     runner.run.return_value = recorded_result("passed", oracle=None)
+    events: list[dict] = []
     with (
         patch("app.agent.llm.get_model", autospec=True, return_value=model),
-        patch("app.agent.events.get_stream_writer", autospec=True) as writer,
+        patch(
+            "app.agent.events.get_stream_writer",
+            autospec=True,
+            return_value=events.append,
+        ),
     ):
         update = await dup_check(
             report_state(),
@@ -191,9 +202,10 @@ async def test_a_confirmed_spec_that_does_not_fail_its_oracle_is_not_covered() -
             },
         )
 
-    writer.assert_called_once()
     [covered] = update.get("covered_by", [])
     assert not covered.covered
+    assert events[-1]["kind"] == "tool_result"
+    assert events[-1]["payload"]["ok"] is False
     assert route_after_dup_check(update) == "reproduction"
 
 
@@ -245,7 +257,8 @@ async def test_at_most_three_confirmed_specs_run_highest_score_first() -> None:
     runner = create_autospec(Runner, instance=True)
     runner.run.return_value = recorded_result("failed", oracle=True)
 
-    covered = await run_covered_specs(offered, judgements, runner)
+    with patch("app.agent.events.get_stream_writer", autospec=True):
+        covered = await run_covered_specs(offered, judgements, runner)
 
     assert [match.spec_id for match in covered] == [
         "SEED-004",
