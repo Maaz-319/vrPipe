@@ -419,6 +419,7 @@ def test_infra_errors_become_failed_on_the_third_strike() -> None:
         "OpenAIInvalidRequestError: Error code: 400 - Organization has been restricted."
     )
     assert is_infra_error("AuthenticationError: Error code: 401 - invalid api key")
+    assert is_infra_error("APIStatusError: Error code: 402 - Payment Required")
     assert not is_infra_error("BadRequestError: Error code: 400 - tool call failed")
     assert not is_infra_error("KeyError: 'facts'")
     assert not is_infra_error(None)
