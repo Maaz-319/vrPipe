@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { LayoutGroup } from "motion/react";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
@@ -19,7 +20,7 @@ import { EvidenceProvider } from "@/components/report/evidence";
 import { LiveProgress } from "@/components/report/live-progress";
 import { ReportAndFactsSection } from "@/components/report/report-cards";
 import { ReportHeader } from "@/components/report/report-header";
-import { DecisionCard, PrCard, ReviewActions } from "@/components/report/review-actions";
+import { ActionBar, DecisionLine, FailedPanel, PrBar } from "@/components/report/review-actions";
 import { ReportSection, SECTION_IDS, SECTION_ORDER, type SectionKey } from "@/components/report/section";
 import { SectionRail } from "@/components/report/section-rail";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -131,27 +132,14 @@ export function ReportDetailView() {
       <article className="flex flex-col">
         <ReportHeader report={data} events={stream.events} />
 
-        {data.status === "failed" && (
-          <Alert variant="destructive" className="mb-6">
-            <AlertTitle>Failed{data.error ? ` at ${data.error.node}` : ""}</AlertTitle>
-            <AlertDescription>{data.error?.message ?? "The run stopped with a system error."}</AlertDescription>
-            {data.error?.retryable !== false && (
-              <AlertAction>
-                <Button size="sm" disabled={retry.isPending} onClick={() => retry.mutate()}>
-                  {retry.isPending ? "Retrying…" : "Retry"}
-                </Button>
-              </AlertAction>
+        {(data.status === "failed" || data.decision) && (
+          <div className="mb-6 flex flex-col gap-3">
+            {data.status === "failed" && (
+              <FailedPanel error={data.error} retrying={retry.isPending} onRetry={() => retry.mutate()} />
             )}
-          </Alert>
+            {data.decision && <DecisionLine decision={data.decision} />}
+          </div>
         )}
-
-        <div className="mb-6 flex flex-col gap-4">
-          {data.status === "awaiting_review" && (
-            <ReviewActions reportId={id} verdict={data.verdict} onDecided={refresh} />
-          )}
-          {data.decision && <DecisionCard decision={data.decision} />}
-          {data.pr && <PrCard reportId={id} pr={data.pr} />}
-        </div>
 
         <div className="mb-10">
           <LiveProgress
@@ -197,6 +185,13 @@ export function ReportDetailView() {
             </ReportSection>
           </div>
         </div>
+
+        <LayoutGroup>
+          {data.status === "awaiting_review" && (
+            <ActionBar reportId={id} verdict={data.verdict} onDecided={refresh} />
+          )}
+          {data.status !== "awaiting_review" && data.pr && <PrBar reportId={id} pr={data.pr} />}
+        </LayoutGroup>
       </article>
     </EvidenceProvider>
   );
