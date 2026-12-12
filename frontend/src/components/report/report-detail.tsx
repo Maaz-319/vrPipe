@@ -193,7 +193,7 @@ export function ReportDetailView() {
             )}
             <ReportAndFactsSection report={data} />
             <ReportSection section="audit" title="Audit trail">
-              <AuditTrailCard events={stream.events} />
+              <AuditTrailCard events={stream.events} onAttempt={openAttemptSection} />
             </ReportSection>
           </div>
         </div>
