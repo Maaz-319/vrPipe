@@ -1,6 +1,7 @@
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import create_autospec, patch
 
 import pytest
 
@@ -15,10 +16,12 @@ from app.agent.nodes import triage
 from app.agent.schemas.domain import EndpointMapping, ReportFacts
 from app.agent.schemas.llm import (
     CodeLocateNoRagOut,
+    CodeLocateOut,
     CodeLocationNoRagOut,
     CodeLocationOut,
 )
-from app.rag.types import Hit
+from app.rag.runtime import RagStore
+from app.rag.types import CODE, Hit
 
 SOURCE = """def get_by_title(title):
     return title
@@ -107,7 +110,7 @@ def test_unknown_chunk_ids_and_repeats_are_dropped() -> None:
     assert mapped[0].role == "handler"
 
 
-def test_ast_lines_only_for_listed_files_and_existing_functions(
+def test_unlisted_files_and_missing_functions_are_dropped(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "api").mkdir()
@@ -135,13 +138,11 @@ def test_ast_lines_only_for_listed_files_and_existing_functions(
 
     mapped = with_ast_lines(answer, tmp_path, {"api/books.py"})
 
-    assert [(item.start_line, item.end_line) for item in mapped] == [
-        (1, 2),
-        (6, 7),
-        (None, None),
-        (None, None),
+    assert [(item.function, item.start_line, item.end_line) for item in mapped] == [
+        ("get_by_title", 1, 2),
+        ("Books.create", 6, 7),
     ]
-    assert [item.rank for item in mapped] == [1, 2, 3, 4]
+    assert [item.rank for item in mapped] == [1, 2]
 
 
 def test_function_span_reads_module_functions_and_methods(tmp_path: Path) -> None:
@@ -256,3 +257,59 @@ async def test_rag_off_names_the_file_list_and_fills_lines(
     assert "<file_list>" in seen[0]
     assert "api/books.py" in seen[0]
     assert "<operations>" in seen[0]
+
+
+def _code_store(handlers: list[Hit], related: list[Hit]) -> Any:
+    store = create_autospec(RagStore, instance=True)
+    store.collections = {CODE: SimpleNamespace(k=5)}
+    store.get_by_filter.return_value = handlers
+    store.search.return_value = related
+    return store
+
+
+async def test_rag_on_skips_handler_chunks_in_search_and_ranks_both() -> None:
+    handler = _hit("code:vampi:get_by_title", "api_views/books.py", "get_by_title")
+    related = _hit("code:vampi:Book.json", "models/books_model.py", "Book.json")
+    store = _code_store([handler], [related])
+    answer = CodeLocateOut(
+        locations=[
+            CodeLocationOut(chunk_id=handler.chunk_id, role="handler", why="serves"),
+            CodeLocationOut(chunk_id=related.chunk_id, role="model", why="exposes"),
+        ]
+    )
+    seen: list[str] = []
+
+    async def fake_structured(
+        tier: str, schema: type[Any], *, system: str, user: str, node: str
+    ) -> StructuredResult[Any]:
+        seen.append(user)
+        return StructuredResult(answer, "fake", 0, 0, 0)
+
+    with (
+        patch.object(triage, "structured", fake_structured),
+        patch.object(triage, "emit_llm_call", autospec=True),
+    ):
+        found = await triage.locate_with_code(
+            store,
+            _facts(),
+            [{"operation_id": "api_views.books.get_by_title"}],
+        )
+
+    assert store.search.call_args.kwargs["exclude_ids"] == {handler.chunk_id}
+    assert [item.function for item in found] == ["get_by_title", "Book.json"]
+    assert handler.chunk_id in seen[0]
+    assert related.chunk_id in seen[0]
+
+
+async def test_rag_on_without_candidates_makes_no_model_call() -> None:
+    store = _code_store([], [])
+
+    with patch.object(triage, "structured", autospec=True) as structured:
+        found = await triage.locate_with_code(
+            store,
+            _facts(),
+            [{"operation_id": "api_views.books.get_by_title"}],
+        )
+
+    assert found == []
+    structured.assert_not_called()

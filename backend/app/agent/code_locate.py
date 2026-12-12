@@ -37,25 +37,23 @@ def without_unknown_chunks(
 def with_ast_lines(
     locations: list[CodeLocationNoRagOut], root: Path, files: set[str]
 ) -> list[CodeLocation]:
-    """Fill line numbers from the AST, only for files we listed and functions that exist."""
+    """Fill line numbers from the AST, dropping files we did not list, functions that do not exist and repeats."""
     mapped: list[CodeLocation] = []
     seen: set[tuple[str, str]] = set()
     for location in locations:
         key = (location.file, location.function)
-        if key in seen:
+        if key in seen or location.file not in files:
+            continue
+        span = function_span(root / location.file, location.function)
+        if span is None:
             continue
         seen.add(key)
-        span = (
-            function_span(root / location.file, location.function)
-            if location.file in files
-            else None
-        )
         mapped.append(
             CodeLocation(
                 file=location.file,
                 function=location.function,
-                start_line=None if span is None else span[0],
-                end_line=None if span is None else span[1],
+                start_line=span[0],
+                end_line=span[1],
                 role=location.role,
                 why=location.why,
                 rank=len(mapped) + 1,
