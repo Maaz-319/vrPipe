@@ -9,7 +9,7 @@ from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.language_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatResult
-from openai import BadRequestError
+from openai import BadRequestError, RateLimitError
 from pydantic import BaseModel, Field
 
 from app.agent.llm import StructuredResult
@@ -70,6 +70,7 @@ OFFLINE_ANSWERS: dict[type[BaseModel], BaseModel] = {
 class ToolCallingFake(GenericFakeChatModel):
     seen: list[list[BaseMessage]] = Field(default_factory=list)
     rejections: int = 0
+    transport_failures: int = 0
 
     def bind_tools(self, tools: Sequence[Any], **kwargs: Any) -> "ToolCallingFake":
         return self
@@ -82,6 +83,15 @@ class ToolCallingFake(GenericFakeChatModel):
         **kwargs: Any,
     ) -> ChatResult:
         self.seen.append(list(messages))
+        if self.transport_failures:
+            self.transport_failures -= 1
+            raise RateLimitError(
+                "Error code: 429 - rate limited",
+                response=httpx2.Response(
+                    429, request=httpx2.Request("POST", "http://x")
+                ),
+                body=None,
+            )
         if self.rejections:
             self.rejections -= 1
             raise BadRequestError(

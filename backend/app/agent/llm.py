@@ -11,7 +11,13 @@ from langchain_core.messages import (
     SystemMessage,
     ToolMessage,
 )
-from openai import BadRequestError
+from openai import (
+    APIConnectionError,
+    APITimeoutError,
+    BadRequestError,
+    InternalServerError,
+    RateLimitError,
+)
 from pydantic import BaseModel
 
 from app.agent.schemas.enums import Tier
@@ -19,6 +25,14 @@ from app.config import settings
 
 SCHEMA_RETRIES = 2
 PROVIDER_SCHEMA_REJECTION = "tool call validation failed"
+RETRY_INITIAL_DELAY_SECONDS = 2.0
+RETRY_MAX_DELAY_SECONDS = 30.0
+TRANSPORT_ERRORS: tuple[type[Exception], ...] = (
+    RateLimitError,
+    APIConnectionError,
+    APITimeoutError,
+    InternalServerError,
+)
 logger = logging.getLogger(__name__)
 
 
@@ -54,7 +68,11 @@ def _tier_settings(tier: Tier) -> tuple[str, int]:
 
 
 def get_model(tier: Tier) -> BaseChatModel:
-    """Chat model for a tier through OmniRoute. Transport retries live in the client."""
+    """Chat model for a tier through OmniRoute.
+
+    The client never retries. Callers add transport retries with the §11 backoff,
+    so the two layers never multiply.
+    """
     model, max_tokens = _tier_settings(tier)
     if not model:
         raise ValueError(f"MODEL_{tier.upper()} is not set")
@@ -66,7 +84,7 @@ def get_model(tier: Tier) -> BaseChatModel:
         temperature=0,
         max_tokens=max_tokens,
         timeout=settings.LLM_TIMEOUT_SECONDS,
-        max_retries=settings.LLM_MAX_RETRIES,
+        max_retries=0,
     )
 
 
@@ -104,8 +122,18 @@ async def structured[T: BaseModel](
     and latency summed over all attempts for the `llm_call` event.
     """
     configured, _ = _tier_settings(tier)
-    runnable = get_model(tier).with_structured_output(
-        schema, method="function_calling", include_raw=True
+    runnable = (
+        get_model(tier)
+        .with_structured_output(schema, method="function_calling", include_raw=True)
+        .with_retry(
+            retry_if_exception_type=TRANSPORT_ERRORS,
+            stop_after_attempt=settings.LLM_MAX_RETRIES + 1,
+            wait_exponential_jitter=True,
+            exponential_jitter_params={
+                "initial": RETRY_INITIAL_DELAY_SECONDS,
+                "max": RETRY_MAX_DELAY_SECONDS,
+            },
+        )
     )
     messages: list[BaseMessage] = [SystemMessage(system), HumanMessage(user)]
     last_error = ""

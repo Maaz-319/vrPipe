@@ -3,9 +3,11 @@ from unittest.mock import patch
 
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
+from openai import RateLimitError
 from pydantic import BaseModel
 
 from app.agent.llm import StructuredOutputError, structured
+from app.config import settings
 from tests.conftest import ToolCallingFake
 
 
@@ -79,3 +81,28 @@ async def test_provider_schema_rejection_counts_as_a_retry() -> None:
 
     assert result.value.count == 3
     assert "tool call validation failed" in str(model.seen[1][-1].content)
+
+
+async def test_transport_errors_are_retried_without_schema_feedback() -> None:
+    model = _fake(_answer({"title": "ok", "count": 4}, "c1"))
+    model.transport_failures = 2
+
+    with patch("asyncio.sleep", autospec=True) as sleep:
+        result = await _ask(model)
+
+    assert result.value.count == 4
+    assert len(model.seen) == 3
+    assert all(len(messages) == 2 for messages in model.seen)
+    waits = [call.args[0] for call in sleep.await_args_list]
+    assert len(waits) == 2
+    assert all(2 <= wait <= 31 for wait in waits)
+
+
+async def test_transport_errors_past_the_limit_are_raised() -> None:
+    model = _fake(_answer({"title": "ok", "count": 5}, "c1"))
+    model.transport_failures = settings.LLM_MAX_RETRIES + 1
+
+    with patch("asyncio.sleep", autospec=True), pytest.raises(RateLimitError):
+        await _ask(model)
+
+    assert len(model.seen) == settings.LLM_MAX_RETRIES + 1
