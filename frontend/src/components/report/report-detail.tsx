@@ -6,7 +6,15 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import {
+  CodeLocationsCard,
+  CvssCard,
+  RelatedCard,
+  SummaryCard,
+} from "@/components/report/analysis-cards";
 import { AttemptsList } from "@/components/report/attempts-list";
+import { AuditTrailCard } from "@/components/report/audit-trail";
+import { EvidenceProvider } from "@/components/report/evidence";
 import { LiveProgress } from "@/components/report/live-progress";
 import {
   FactsCard,
@@ -22,11 +30,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api/client";
 import { formatDate, STAGE_LABELS } from "@/lib/format";
 import { ApiError, unwrap } from "@/lib/problem";
+import { useReportEvents } from "@/lib/sse";
 
 export function ReportDetailView() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const [streamKey, setStreamKey] = useState(0);
+  const [openAttempt, setOpenAttempt] = useState<number | null>(null);
+  const stream = useReportEvents(id, streamKey);
 
   const report = useQuery({
     queryKey: ["report", id],
@@ -102,14 +113,32 @@ export function ReportDetailView() {
         </Alert>
       )}
 
-      <LiveProgress key={streamKey} reportId={id} running={running} />
-      <VerdictCard verdict={data.verdict_detail} />
-      <AttemptsList reportId={id} attempts={data.attempts} />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <FactsCard facts={data.facts} />
-        <ScreeningCard screening={data.screening} />
-      </div>
+      <LiveProgress key={streamKey} reportId={id} running={running} stream={stream} />
+      <EvidenceProvider index={data.evidence_index} onOpenAttempt={setOpenAttempt}>
+        <SummaryCard summary={data.summary} />
+        <VerdictCard verdict={data.verdict_detail} />
+        <AttemptsList
+          reportId={id}
+          attempts={data.attempts}
+          open={openAttempt}
+          onOpenChange={setOpenAttempt}
+        />
+        <div className="grid gap-6 lg:grid-cols-2">
+          <CvssCard cvss={data.cvss} />
+          <CodeLocationsCard locations={data.code_locations} />
+        </div>
+        <RelatedCard
+          duplicates={data.duplicates}
+          related={data.related}
+          coveredBy={data.covered_by}
+        />
+        <div className="grid gap-6 lg:grid-cols-2">
+          <FactsCard facts={data.facts} />
+          <ScreeningCard screening={data.screening} />
+        </div>
+      </EvidenceProvider>
       <OriginalReportCard filename={data.filename} markdown={data.original_md} />
+      <AuditTrailCard events={stream.events} />
     </section>
   );
 }
