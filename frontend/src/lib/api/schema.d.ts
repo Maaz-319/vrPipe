@@ -183,7 +183,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Latest Eval */
+        /**
+         * Latest Eval
+         * @description The exported eval results (technical_plan §17.10). 404 `eval_not_found` before the first export.
+         */
         get: operations["getLatestEval"];
         put?: never;
         post?: never;
@@ -1782,6 +1785,16 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
