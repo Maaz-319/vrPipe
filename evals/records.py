@@ -31,7 +31,8 @@ INVALID_SPEC_OUTCOMES = {"precheck_failed"}
 INFRA_ERROR = re.compile(
     r"^timeout$|RateLimit|quota|Timeout|APIConnectionError|ConnectError|ConnectTimeout"
     r"|ReadTimeout|RemoteProtocolError|InternalServerError|ServiceUnavailable"
-    r"|\b(429|500|502|503|504)\b",
+    r"|AuthenticationError|PermissionDeniedError|Organization has been restricted"
+    r"|\b(401|403|429|500|502|503|504)\b",
     re.IGNORECASE,
 )
 
@@ -118,7 +119,11 @@ def write_record(path: Path, record: RunRecord) -> None:
 
 
 def is_infra_error(message: str | None) -> bool:
-    """Rate limits, quota, timeouts, connection errors and gateway 5xx count as infra errors (§17.5)."""
+    """Provider-side problems count as infra errors (§17.5).
+
+    Rate limits, quota, timeouts, connection errors, gateway 5xx, and account
+    problems (bad key, no access, restricted organization) are not the report's fault.
+    """
     return bool(message) and INFRA_ERROR.search(message or "") is not None
 
 
