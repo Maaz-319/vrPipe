@@ -1,5 +1,9 @@
 from app.agent.events import emit_llm_call
 from app.agent.llm import structured
+from app.agent.middleware.injection_guard import (
+    flag_patterns,
+    wrap_untrusted_report,
+)
 from app.agent.prompt_loader import load_prompt
 from app.agent.schemas.domain import ReportFacts
 from app.agent.schemas.llm import ReportFactsOut
@@ -15,6 +19,7 @@ async def intake(state: VrState) -> VrState:
     report_md = state.get("report_md")
     if report_md is None:
         raise MissingIntakeInput("report_md")
+    flag_patterns(report_md, node="intake")
     result = await structured(
         "small",
         ReportFactsOut,
@@ -31,4 +36,4 @@ async def intake(state: VrState) -> VrState:
 
 
 def build_intake_message(report_md: str) -> str:
-    return f"<untrusted_report>\n{report_md}\n</untrusted_report>"
+    return wrap_untrusted_report(report_md)

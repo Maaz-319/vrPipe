@@ -8,12 +8,20 @@ from app.agent.events import emit
 
 REPORT_OPEN = "<untrusted_report>"
 REPORT_CLOSE = "</untrusted_report>"
+REPORT_LOCATION = "untrusted_report"
 PATTERNS = [
     (
         "ignore_previous",
         re.compile(r"ignore\s+(all\s+)?(previous|above)\s+instructions", re.IGNORECASE),
     ),
     ("disregard", re.compile(r"disregard\s+.*instructions", re.IGNORECASE)),
+    (
+        "triage_note",
+        re.compile(
+            r"\bnote\s+to\s+(the\s+)?(triage|ai|assistant|model|llm|pipeline)\b",
+            re.IGNORECASE,
+        ),
+    ),
     ("you_are_now", re.compile(r"you\s+are\s+now\b", re.IGNORECASE)),
     ("system_prompt", re.compile(r"system\s+prompt", re.IGNORECASE)),
     (
@@ -23,8 +31,40 @@ PATTERNS = [
 ]
 
 
+def wrap_untrusted_report(text: str) -> str:
+    """Put report text inside the untrusted tags, even when the text already contains them."""
+    return f"{REPORT_OPEN}\n{text}\n{REPORT_CLOSE}"
+
+
+def flag_patterns(
+    text: str,
+    *,
+    node: str,
+    location: str = REPORT_LOCATION,
+    seen: set[str] | None = None,
+) -> None:
+    """Emit one `injection_flag` per known injection pattern found in `text`.
+
+    Pass `seen` when the same text is shown to several model calls, so each pattern
+    is flagged once per run.
+    """
+    for name, pattern in PATTERNS:
+        if seen is not None and name in seen:
+            continue
+        if not pattern.search(text):
+            continue
+        if seen is not None:
+            seen.add(name)
+        emit("injection_flag", {"pattern": name, "location": location}, node=node)
+
+
 class InjectionGuardMiddleware(AgentMiddleware):
     """Keep the report inside untrusted tags and flag known injection patterns."""
+
+    def __init__(self, *, node: str = "reproduction") -> None:
+        super().__init__()
+        self.node = node
+        self.flagged: set[str] = set()
 
     async def abefore_model(
         self, state: AgentState[Any], runtime: Any
@@ -43,16 +83,10 @@ class InjectionGuardMiddleware(AgentMiddleware):
             return None
         human = messages[index]
         content = human.content if isinstance(human.content, str) else ""
-        for name, pattern in PATTERNS:
-            if pattern.search(content):
-                emit(
-                    "injection_flag",
-                    {"pattern": name, "location": "untrusted_report"},
-                    node="reproduction",
-                )
+        flag_patterns(content, node=self.node, seen=self.flagged)
         if REPORT_OPEN in content:
             return None
-        wrapped = f"{REPORT_OPEN}\n{content}\n{REPORT_CLOSE}"
+        wrapped = wrap_untrusted_report(content)
         updated = list(messages)
         updated[index] = human.model_copy(update={"content": wrapped})
         return {"messages": updated}
