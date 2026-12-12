@@ -127,8 +127,8 @@ def _middleware() -> list[AgentMiddleware[Any, Any, Any]]:
         ),
         ToolErrorMiddleware(on_error=_tool_error),
         PIIMiddleware("email", strategy="redact"),
-        AuditMiddleware(),
-        InjectionGuardMiddleware(),
+        AuditMiddleware(node="reproduction", tier="large"),
+        InjectionGuardMiddleware(node="reproduction"),
     ]
 
 
