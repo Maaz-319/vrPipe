@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { attemptOfRef, type EvidenceIndex } from "@/lib/evidence";
 
 const FIND_TIMEOUT_MS = 5000;
-const FLASH_MS = 2000;
+const FLASH_MS = 1200;
 
 type EvidenceContextValue = {
   index: EvidenceIndex;
@@ -47,7 +47,7 @@ export function EvidenceProvider({
   children,
 }: {
   index: EvidenceIndex;
-  onOpenAttempt: (attemptNo: number) => void;
+  onOpenAttempt: (attemptNo: number, ref: string) => void;
   children: ReactNode;
 }) {
   const [flashing, setFlashing] = useState<string | null>(null);
@@ -63,7 +63,7 @@ export function EvidenceProvider({
       const item = index[ref];
       if (!item) return;
       const attemptNo = attemptOfRef(ref);
-      if (attemptNo !== null) onOpenAttempt(attemptNo);
+      if (attemptNo !== null) onOpenAttempt(attemptNo, ref);
       scrollWhenRendered(item.ui_anchor, () => setFlashing(item.ui_anchor));
     },
     [index, onOpenAttempt],
@@ -81,8 +81,8 @@ export function useEvidenceTarget(ref: string): { id?: string; className: string
     id: anchor,
     className:
       anchor !== undefined && anchor === flashing
-        ? "scroll-mt-24 rounded-md ring-2 ring-primary ring-offset-2 ring-offset-background transition-shadow"
-        : "scroll-mt-24 transition-shadow",
+        ? "scroll-mt-28 rounded-md outline-2 outline-offset-4 outline-solid animate-evidence-flash"
+        : "scroll-mt-28",
   };
 }
 
@@ -90,14 +90,18 @@ export function EvidenceLink({ evidenceRef }: { evidenceRef: string }) {
   const { index, jump } = useContext(EvidenceContext);
   const item = index[evidenceRef];
   if (!item) {
-    return <span className="font-mono text-xs text-muted-foreground">{evidenceRef}</span>;
+    return (
+      <span className="inline-flex h-6 items-center rounded-full border border-dashed border-border px-2 font-mono text-xs text-muted-foreground">
+        {evidenceRef}
+      </span>
+    );
   }
   return (
     <button
       type="button"
       title={item.ref}
       onClick={() => jump(evidenceRef)}
-      className="rounded-sm text-xs text-primary underline underline-offset-2 hover:text-primary/80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="inline-flex h-6 items-center rounded-full border border-hold/40 px-2 text-xs text-hold transition-colors duration-100 hover:bg-hold/10"
     >
       {item.label}
     </button>
@@ -107,7 +111,7 @@ export function EvidenceLink({ evidenceRef }: { evidenceRef: string }) {
 export function EvidenceLinks({ refs }: { refs: string[] }) {
   if (refs.length === 0) return null;
   return (
-    <span className="flex flex-wrap gap-x-3 gap-y-1">
+    <span className="flex flex-wrap gap-1.5">
       {refs.map((ref) => (
         <EvidenceLink key={ref} evidenceRef={ref} />
       ))}
