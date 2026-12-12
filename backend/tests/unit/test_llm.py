@@ -6,6 +6,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from openai import RateLimitError
 from pydantic import BaseModel
 
+from app.agent.events import bind_writer, unbind_writer
 from app.agent.llm import StructuredOutputError, structured
 from app.config import settings
 from tests.conftest import ToolCallingFake
@@ -71,6 +72,25 @@ async def test_three_bad_answers_raise_structured_output_error() -> None:
     assert error.value.node == "intake"
     assert error.value.schema_name == "Sample"
     assert len(model.seen) == 3
+    assert (error.value.tokens_in, error.value.tokens_out) == (300, 30)
+    assert error.value.model == "fake-answering-model"
+
+
+async def test_failed_call_emits_llm_call_with_spent_tokens() -> None:
+    model = _fake(*(_answer({"title": "ok"}, f"c{i}") for i in range(3)))
+    written: list[dict[str, Any]] = []
+    token = bind_writer(written.append)
+    try:
+        with pytest.raises(StructuredOutputError):
+            await _ask(model)
+    finally:
+        unbind_writer(token)
+
+    [event] = written
+    assert event["kind"] == "llm_call"
+    assert event["node"] == "intake"
+    assert event["payload"]["tier"] == "small"
+    assert (event["payload"]["tokens_in"], event["payload"]["tokens_out"]) == (300, 30)
 
 
 async def test_provider_schema_rejection_counts_as_a_retry() -> None:

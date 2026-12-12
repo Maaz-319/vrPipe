@@ -20,6 +20,7 @@ from openai import (
 )
 from pydantic import BaseModel
 
+from app.agent.events import emit_failed_llm_call
 from app.agent.schemas.enums import Tier
 from app.config import settings
 
@@ -39,11 +40,27 @@ logger = logging.getLogger(__name__)
 class StructuredOutputError(Exception):
     """A model kept answering outside the schema after every schema retry."""
 
-    def __init__(self, node: str, schema_name: str, last_error: str) -> None:
+    def __init__(
+        self,
+        node: str,
+        schema_name: str,
+        last_error: str,
+        *,
+        tier: Tier,
+        model: str,
+        tokens_in: int,
+        tokens_out: int,
+        latency_ms: int,
+    ) -> None:
         super().__init__(f"{node}: no valid {schema_name} after retries: {last_error}")
         self.node = node
         self.schema_name = schema_name
         self.last_error = last_error
+        self.tier = tier
+        self.model = model
+        self.tokens_in = tokens_in
+        self.tokens_out = tokens_out
+        self.latency_ms = latency_ms
 
 
 @dataclass(frozen=True)
@@ -138,6 +155,7 @@ async def structured[T: BaseModel](
     messages: list[BaseMessage] = [SystemMessage(system), HumanMessage(user)]
     last_error = ""
     tokens_in = tokens_out = 0
+    answered = ""
     started = time.perf_counter()
     for _ in range(SCHEMA_RETRIES + 1):
         try:
@@ -154,6 +172,7 @@ async def structured[T: BaseModel](
         if isinstance(raw, AIMessage) and raw.usage_metadata:
             tokens_in += raw.usage_metadata["input_tokens"]
             tokens_out += raw.usage_metadata["output_tokens"]
+        answered = raw.response_metadata.get("model_name") or answered
         parsed = result["parsed"]
         if isinstance(parsed, schema):
             model = raw.response_metadata.get("model_name") or configured
@@ -165,7 +184,22 @@ async def structured[T: BaseModel](
                 tokens_out=tokens_out,
                 latency_ms=round((time.perf_counter() - started) * 1000),
             )
-        error = result["parsing_error"]
-        last_error = str(error) if error is not None else "no tool call in the answer"
+        parsing_error = result["parsing_error"]
+        last_error = (
+            str(parsing_error)
+            if parsing_error is not None
+            else "no tool call in the answer"
+        )
         messages.extend(_retry_messages(raw, schema.__name__, last_error))
-    raise StructuredOutputError(node, schema.__name__, last_error)
+    error = StructuredOutputError(
+        node,
+        schema.__name__,
+        last_error,
+        tier=tier,
+        model=answered or configured,
+        tokens_in=tokens_in,
+        tokens_out=tokens_out,
+        latency_ms=round((time.perf_counter() - started) * 1000),
+    )
+    emit_failed_llm_call(error)
+    raise error
