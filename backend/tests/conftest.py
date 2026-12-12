@@ -159,7 +159,7 @@ def offline_reproduction(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         reproduction,
         "get_model",
-        lambda tier: GenericFakeChatModel(messages=iter([AIMessage(content="done")])),
+        lambda tier: ToolCallingFake(messages=iter([AIMessage(content="done")])),
     )
     monkeypatch.setattr(reproduction, "vampi_operations", list)
 

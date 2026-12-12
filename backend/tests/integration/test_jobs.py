@@ -248,3 +248,33 @@ async def test_report_timeout_fails_with_error_event(
         report = await repo.get_report(session, "VR-7004")
     assert report is not None
     assert report.error == "timeout"
+
+
+async def test_llm_call_events_fill_the_usage_columns(
+    session_maker: async_sessionmaker[AsyncSession],
+) -> None:
+    await _new_report(session_maker, "VR-7004")
+    bus = EventBus(session_maker)
+    payload = {
+        "tier": "small",
+        "model": "m-1",
+        "tokens_in": 120,
+        "tokens_out": 30,
+        "latency_ms": 5,
+        "langsmith_run_url": None,
+    }
+    async with session_maker() as session:
+        await bus.record(session, "VR-7004", "llm_call", "intake", payload)
+        await bus.record(
+            session,
+            "VR-7004",
+            "routing",
+            "review_routing",
+            {"target": "auto_close", "review_all": False},
+        )
+        rows = await repo.list_audit_events(session, "VR-7004")
+
+    assert [(row.model, row.tokens_in, row.tokens_out) for row in rows] == [
+        ("m-1", 120, 30),
+        (None, None, None),
+    ]

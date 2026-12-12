@@ -1,13 +1,14 @@
 from typing import Any
 from unittest.mock import patch
 
+import httpx2
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
-from openai import RateLimitError
+from openai import APIStatusError, BadRequestError, RateLimitError
 from pydantic import BaseModel
 
 from app.agent.events import bind_writer, unbind_writer
-from app.agent.llm import StructuredOutputError, structured
+from app.agent.llm import StructuredOutputError, is_retryable_model_error, structured
 from app.config import settings
 from tests.conftest import ToolCallingFake
 
@@ -126,3 +127,24 @@ async def test_transport_errors_past_the_limit_are_raised() -> None:
         await _ask(model)
 
     assert len(model.seen) == settings.LLM_MAX_RETRIES + 1
+
+
+def _status_error(
+    kind: type[APIStatusError], code: int, message: str
+) -> APIStatusError:
+    request = httpx2.Request("POST", "http://x")
+    return kind(message, response=httpx2.Response(code, request=request), body=None)
+
+
+def test_only_transport_and_tool_call_rejections_are_retryable() -> None:
+    assert is_retryable_model_error(_status_error(RateLimitError, 429, "slow down"))
+    assert is_retryable_model_error(
+        _status_error(BadRequestError, 400, "tool call validation failed: x")
+    )
+    assert not is_retryable_model_error(
+        _status_error(APIStatusError, 402, "Payment Required")
+    )
+    assert not is_retryable_model_error(
+        _status_error(BadRequestError, 400, "Organization has been restricted")
+    )
+    assert not is_retryable_model_error(KeyError("facts"))

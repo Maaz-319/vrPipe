@@ -32,7 +32,7 @@ INFRA_ERROR = re.compile(
     r"^timeout$|RateLimit|quota|Timeout|APIConnectionError|ConnectError|ConnectTimeout"
     r"|ReadTimeout|RemoteProtocolError|InternalServerError|ServiceUnavailable"
     r"|AuthenticationError|PermissionDeniedError|Organization has been restricted"
-    r"|\b(401|403|429|500|502|503|504)\b",
+    r"|\b(401|402|403|429|500|502|503|504)\b",
     re.IGNORECASE,
 )
 
@@ -122,7 +122,7 @@ def is_infra_error(message: str | None) -> bool:
     """Provider-side problems count as infra errors (§17.5).
 
     Rate limits, quota, timeouts, connection errors, gateway 5xx, and account
-    problems (bad key, no access, restricted organization) are not the report's fault.
+    problems (bad key, no credits, no access, restricted organization) are not the report's fault.
     """
     return bool(message) and INFRA_ERROR.search(message or "") is not None
 

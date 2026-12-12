@@ -11,7 +11,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.agent.schemas.enums import TERMINAL_STATUSES
 from app.db import repo
 from app.db.models import AuditEvent
-from app.schemas.events import ReportEvent, StatusChangedEvent
+from app.schemas.events import LlmCallPayload, ReportEvent, StatusChangedEvent
 
 _EVENT = TypeAdapter[ReportEvent](ReportEvent)
 
@@ -93,6 +93,7 @@ class EventBus:
                 "payload": payload,
             }
         )
+        llm = draft.payload if isinstance(draft.payload, LlmCallPayload) else None
         row = await repo.add_audit_event(
             session,
             AuditEvent(
@@ -100,6 +101,9 @@ class EventBus:
                 kind=kind,
                 node=node,
                 payload=draft.payload.model_dump(mode="json", by_alias=True),
+                model=llm.model if llm else None,
+                tokens_in=llm.tokens_in if llm else None,
+                tokens_out=llm.tokens_out if llm else None,
             ),
         )
         await session.commit()

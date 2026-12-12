@@ -37,6 +37,18 @@ TRANSPORT_ERRORS: tuple[type[Exception], ...] = (
 logger = logging.getLogger(__name__)
 
 
+def is_retryable_model_error(error: BaseException) -> bool:
+    """Transport errors and provider tool-call rejections are worth another try.
+
+    Account problems (401, 402, 403) and other 4xx are not, so they fail fast.
+    """
+    if isinstance(error, TRANSPORT_ERRORS):
+        return True
+    return isinstance(error, BadRequestError) and PROVIDER_SCHEMA_REJECTION in str(
+        error
+    )
+
+
 class StructuredOutputError(Exception):
     """A model kept answering outside the schema after every schema retry."""
 
