@@ -23,6 +23,7 @@ from app.rag.runtime import build_store, rag_collections
 from app.rag.stores import PostgresVectorStore
 from app.runner_client import RunnerClient
 from app.services.events import EventBus
+from app.services.github import GitHubService
 from app.services.health import RagModelCheck, rag_model_state
 from app.services.jobs import JobRunner
 
@@ -70,6 +71,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.events = events
     jobs: JobRunner | None = None
     try:
+        app.state.github = GitHubService(
+            http, settings.GITHUB_REPO, settings.GITHUB_TOKEN
+        )
         store: PostgresVectorStore | None = None
         if app.state.rag_model_check is None:
             store = build_store(rag_engine, rag_collections())
