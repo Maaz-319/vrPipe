@@ -41,6 +41,8 @@ async def run(names: list[str], *, rebuild: bool) -> None:
         store = build_store(engine, collections)
         await store.initialize()
         pipeline = ChunkIngestPipeline(store)
+        if rebuild:
+            await store.load_embedder()
         for name in names:
             if rebuild:
                 print(f"{name}: cleared {await store.clear(name)}")

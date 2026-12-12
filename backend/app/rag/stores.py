@@ -296,6 +296,10 @@ class PostgresVectorStore:
                         f"{chunk.chunk_id}: content changed during metadata update; retry ingestion"
                     )
 
+    async def load_embedder(self) -> None:
+        """Load the embedding model now, so a failed download stops before any delete."""
+        await self._embeddings.aembed_query("load")
+
     async def clear(self, collection: str) -> int:
         """Delete every row of a collection and return how many were removed."""
         store = self._stores[collection]
