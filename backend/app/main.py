@@ -72,7 +72,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     jobs: JobRunner | None = None
     try:
         app.state.github = GitHubService(
-            http, settings.GITHUB_REPO, settings.GITHUB_TOKEN
+            http,
+            settings.GITHUB_REPO,
+            settings.GITHUB_TOKEN,
+            settings.GITHUB_BASE_BRANCH,
         )
         store: PostgresVectorStore | None = None
         if app.state.rag_model_check is None:
@@ -80,7 +83,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await store.initialize()
             app.state.rag_store = store
             app.state.rag_model_check = store.mismatched_collections
-        jobs = JobRunner(build_graph(saver), events, SessionMaker, runner, store)
+        jobs = JobRunner(
+            build_graph(saver), events, SessionMaker, runner, store, app.state.github
+        )
         app.state.jobs = jobs
         rag_model_check: RagModelCheck = app.state.rag_model_check
         await rag_model_state(rag_model_check, log_mismatch=True)
