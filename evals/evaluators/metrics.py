@@ -10,10 +10,10 @@ from dataclasses import dataclass
 from typing import get_args
 
 from labels import NO_HISTORY_EXCLUDED, Label
-from pydantic import BaseModel
 from records import Outputs, RunRecord
 
 from app.agent.schemas.enums import CONFIRMED_VERDICTS, Severity, Verdict
+from app.schemas.eval import MetricStat
 
 SEVERITY_ORDER: list[Severity] = list(get_args(Severity))
 FAILED = "failed"
@@ -51,13 +51,6 @@ class Item:
 @dataclass(frozen=True)
 class Score:
     value: float
-    n: int
-
-
-class Aggregate(BaseModel):
-    mean: float
-    min: float
-    max: float
     n: int
 
 
@@ -358,13 +351,13 @@ METRICS: dict[str, Metric] = {
 }
 
 
-def aggregate(scores: Iterable[Score | None]) -> Aggregate | None:
+def aggregate(scores: Iterable[Score | None]) -> MetricStat | None:
     """Mean, min and max over the runs that scored anything. n is the largest per-run n."""
     present = [score for score in scores if score is not None]
     if not present:
         return None
     values = [score.value for score in present]
-    return Aggregate(
+    return MetricStat(
         mean=round(statistics.fmean(values), 4),
         min=round(min(values), 4),
         max=round(max(values), 4),
@@ -372,9 +365,9 @@ def aggregate(scores: Iterable[Score | None]) -> Aggregate | None:
     )
 
 
-def score_runs(runs: list[list[Item]]) -> dict[str, Aggregate]:
+def score_runs(runs: list[list[Item]]) -> dict[str, MetricStat]:
     """Every metric over every run of one experiment. Metrics with no data are left out."""
-    result: dict[str, Aggregate] = {}
+    result: dict[str, MetricStat] = {}
     for name, metric in METRICS.items():
         aggregated = aggregate(metric(items) for items in runs)
         if aggregated is not None:

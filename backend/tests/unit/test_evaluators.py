@@ -444,7 +444,7 @@ def test_run_summary_and_paired_rows() -> None:
         record("E-2", "failed"),
         record("E-3", "infra_error", infra=2),
     ]
-    assert run_summary(1, runs) == {
+    assert run_summary(1, runs).model_dump() == {
         "run": 1,
         "complete": 2,
         "infra_errors": 3,
@@ -458,5 +458,5 @@ def test_run_summary_and_paired_rows() -> None:
         ],
         {"full_rag_on": {1: runs}},
     )
-    assert rows[0]["results"] == {"full_rag_on": ["not_reproduced"]}
-    assert rows[1]["results"] == {"full_rag_on": [None]}
+    assert rows[0].results == {"full_rag_on": ["not_reproduced"]}
+    assert rows[1].results == {"full_rag_on": [None]}
