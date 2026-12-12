@@ -179,7 +179,7 @@ class Retriever:
 
 - **Embedder:** a small `FastEmbedEmbeddings(Embeddings)` wrapper, run through `asyncio.to_thread` because fastembed is CPU-bound. 384 dimensions.
 - **Store:** `langchain-postgres` `PGVectorStore` remains the store, with one table per collection and metadata columns for the filter fields. Use SQLAlchemy Core only for the `operation_ids` / `methods` overlap filter in `get_by_filter` and for metadata-only updates.
-- **Embedding-model guard:** on startup, if any row's `embedding_model` differs from `EMBEDDING_MODEL`, the backend logs an error and `/health` reports `rag: stale` until `python -m app.rag.index --all --rebuild` runs.
+- **Embedding-model guard:** on startup, if any row's `embedding_model` differs from `EMBEDDING_MODEL`, the backend logs an error and `/health` reports `rag: stale` until `python -m app.rag.index --all --rebuild` runs. `--all` covers only the file-backed playbook and code collections, so also run `python -m app.seed` to re-embed history and saved specs.
 
 ### 3.2 Collections
 
@@ -943,8 +943,8 @@ Frontend: `NEXT_PUBLIC_API_TOKEN` is set from `API_TOKEN` in Compose. It isn't a
 1. Get real `exploitspec run --format json` and `calibrate --format json` output from VAmPI and read `schemas/exploitspec.schema.json`. Confirm which fields give the stopped stage, per-step status, and run boundaries. Otherwise fall back to deriving them from the proxy log (§9.2). **Done, see §9.4.**
 2. Confirm `${RUN_ID}` interpolation works in JSON body values and paths (needed for unique users across STABLE runs). **Done, see §9.4.**
 3. Record VAmPI's real status codes for register (new user and existing user), login, and the main endpoints. Setup steps and the playbook depend on them. **Done, see §9.4.**
-4. Check whether OmniRoute exposes Cloudflare Clef (only for §8.4).
-5. Run `with_structured_output(method="function_calling")` with `ReportFactsOut` and `CvssOut` on every tier candidate.
+4. Check whether OmniRoute exposes Cloudflare Clef (only for §8.4). **Done, see tech_stack §8.**
+5. Run `with_structured_output(method="function_calling")` with `ReportFactsOut` and `CvssOut` on every tier candidate. **Done, see tech_stack §8.**
 
 ---
 
