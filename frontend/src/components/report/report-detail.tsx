@@ -63,6 +63,7 @@ export function ReportDetailView() {
   const [streamKey, setStreamKey] = useState(0);
   const [openAttempt, setOpenAttempt] = useState<number | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("result");
+  const [watchedLive, setWatchedLive] = useState(false);
   const stream = useReportEvents(id, streamKey);
 
   const openAttemptSection = (attemptNo: number) => {
@@ -125,12 +126,13 @@ export function ReportDetailView() {
 
   const data = report.data;
   const running = isRunningStatus(data.status);
+  if (running && !watchedLive) setWatchedLive(true);
   const sections = availableSections(data);
 
   return (
     <EvidenceProvider index={data.evidence_index} onOpenAttempt={openFromEvidence}>
       <article className="flex flex-col">
-        <ReportHeader report={data} events={stream.events} />
+        <ReportHeader report={data} events={stream.events} reveal={watchedLive} />
 
         {(data.status === "failed" || data.decision) && (
           <div className="mb-6 flex flex-col gap-3">

@@ -1,5 +1,7 @@
 "use client";
 
+import { motion, useReducedMotion } from "motion/react";
+
 import { EvidenceLinks, useEvidenceTarget } from "@/components/report/evidence";
 import { StatusBadge } from "@/components/report/status-badge";
 import { ConfidenceTicks } from "@/components/report/verdict-badge";
@@ -14,6 +16,7 @@ import {
   VERDICT_LABELS,
   VERDICT_SIGNAL,
 } from "@/lib/format";
+import { PALETTE } from "@/lib/palette";
 import { cn } from "@/lib/utils";
 
 function routingNote(report: ReportDetail): string | null {
@@ -34,7 +37,16 @@ export function runDurationMs(events: ReportEvent[]): number | null {
   return ms >= 0 ? ms : null;
 }
 
-export function ReportHeader({ report, events }: { report: ReportDetail; events: ReportEvent[] }) {
+export function ReportHeader({
+  report,
+  events,
+  reveal,
+}: {
+  report: ReportDetail;
+  events: ReportEvent[];
+  reveal: boolean;
+}) {
+  const reduce = useReducedMotion();
   const verdictTarget = useEvidenceTarget(evidenceRefs.verdict());
   const detail = report.verdict_detail;
   const verdict = detail?.value ?? report.verdict;
@@ -58,8 +70,17 @@ export function ReportHeader({ report, events }: { report: ReportDetail; events:
         {verdict ? (
           <>
             {title && <p className="text-muted-foreground">{title}</p>}
-            <h1
+            <motion.h1
+              key={verdict}
+              initial={
+                reveal && !reduce
+                  ? { scale: 0.96, opacity: 0, textShadow: `0 0 28px ${PALETTE[VERDICT_SIGNAL[verdict]]}` }
+                  : false
+              }
+              animate={{ scale: 1, opacity: 1, textShadow: `0 0 0px ${PALETTE[VERDICT_SIGNAL[verdict]]}` }}
+              transition={{ duration: 0.4, ease: "easeOut" }}
               className={cn(
+                "origin-left",
                 "text-[2.25rem] leading-[1.05] font-semibold tracking-tight [font-stretch:75%] sm:text-[3.0625rem]",
                 SIGNAL_TEXT[VERDICT_SIGNAL[verdict]],
               )}
@@ -68,7 +89,7 @@ export function ReportHeader({ report, events }: { report: ReportDetail; events:
               {verdict === "duplicate" && report.duplicate_of && (
                 <span className="text-muted-foreground"> of {report.duplicate_of}</span>
               )}
-            </h1>
+            </motion.h1>
           </>
         ) : (
           <>

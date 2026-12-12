@@ -6,6 +6,7 @@ import { motion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { EventRow } from "@/components/report/event-row";
+import { BorderBeam } from "@/components/ui/border-beam";
 import type { ReportEvent, Stage } from "@/lib/api/client";
 import { formatDuration, STAGE_LABELS } from "@/lib/format";
 import type { ReportStream } from "@/lib/sse";
@@ -225,10 +226,11 @@ export function LiveProgress({
       transition={{ type: "spring", stiffness: 300, damping: 34 }}
       aria-label="Pipeline run"
       className={cn(
-        "overflow-hidden rounded-md border border-border",
+        "relative overflow-hidden rounded-md border border-border",
         running ? "graticule bg-chassis/60 p-5" : "bg-transparent px-3 py-2.5",
       )}
     >
+      {running && <BorderBeam size={120} duration={5} colorFrom="var(--hold)" colorTo="transparent" />}
       <p className="sr-only" aria-live="polite">
         {current ? `Now in ${STAGE_LABELS[current.stage]}` : running ? "Starting" : "Run finished"}
       </p>
