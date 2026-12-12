@@ -32,11 +32,13 @@ from app.agent.schemas.runner import (
 )
 from app.agent.state import VrState
 from app.agent.tools.exploitspec import (
+    RunnerUnavailable,
     calibrate_error,
     classify,
     compute_repro_outcome,
     oracle_matches_operation,
     runner_error,
+    runner_timed_out,
 )
 from app.runner_client import FakeRunner, FakeScenario
 
@@ -491,6 +493,55 @@ async def test_runner_timeout_becomes_a_spec_error_with_a_clear_reason() -> None
     assert attempt.outcome == "spec_error"
     assert attempt.error == "runner timed out: exploitspec did not finish within 120 s"
     assert _repro(result).last_error == attempt.error
+
+
+@pytest.mark.parametrize(
+    ("error", "timed_out"),
+    [
+        (_status_error(504, "slow"), True),
+        (httpx.ReadTimeout("slow"), True),
+        (_status_error(503, "reset failed"), False),
+        (_status_error(502, "bad gateway"), False),
+        (httpx.ConnectError("refused"), False),
+        (httpx.ConnectTimeout("no route"), False),
+    ],
+)
+def test_runner_timed_out_only_for_command_timeouts(
+    error: httpx.HTTPError, timed_out: bool
+) -> None:
+    assert runner_timed_out(error) is timed_out
+
+
+class DownRunner(FakeRunner):
+    async def calibrate(self, spec_yaml: str, runs: int) -> CalibrateResult:
+        raise _status_error(503, "vulnerable VAmPI did not reset after 5 attempts")
+
+
+async def test_runner_outage_fails_the_node_instead_of_recording_an_attempt() -> None:
+    with pytest.raises(RunnerUnavailable, match="runner could not reset VAmPI"):
+        await run_reproduction(
+            _state(),
+            DownRunner("accepted"),
+            model=_fake_model(),
+            claim_checker=_claim_passes,
+            operations=OPERATIONS,
+        )
+
+
+class UnreachableValidateRunner(FakeRunner):
+    async def validate(self, spec_yaml: str) -> ValidateResult:
+        raise httpx.ConnectError("refused")
+
+
+async def test_runner_unreachable_on_validate_fails_the_node() -> None:
+    with pytest.raises(httpx.ConnectError):
+        await run_reproduction(
+            _state(),
+            UnreachableValidateRunner("accepted"),
+            model=_fake_model(),
+            claim_checker=_claim_passes,
+            operations=OPERATIONS,
+        )
 
 
 def _fake_model_validate_then_reuse() -> AgentFake:

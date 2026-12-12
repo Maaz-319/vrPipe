@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import httpx
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
     AgentMiddleware,
@@ -30,6 +31,7 @@ from app.agent.state import VrState
 from app.agent.tools.exploitspec import (
     ClaimChecker,
     ReproductionSession,
+    RunnerUnavailable,
     build_tools,
     compute_repro_outcome,
     run_claim_check,
@@ -135,6 +137,8 @@ def _middleware() -> list[AgentMiddleware[Any, Any, Any]]:
     ]
 
 
-def _tool_error(error: Exception, request: ToolCallRequest) -> str:
+def _tool_error(error: Exception, request: ToolCallRequest) -> str | None:
+    if isinstance(error, (RunnerUnavailable, httpx.HTTPError)):
+        return None
     name = request.tool_call["name"]
     return f"{name} failed with {type(error).__name__}. Fix the input and try again."
