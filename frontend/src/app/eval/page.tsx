@@ -1,3 +1,5 @@
-export default function EvalPage() {
-  return <h1 className="text-2xl font-semibold">Eval</h1>;
+import { EvalPage } from "@/components/eval/eval-page";
+
+export default function Page() {
+  return <EvalPage />;
 }
