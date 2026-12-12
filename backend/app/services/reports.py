@@ -23,6 +23,7 @@ from app.schemas.reports import (
     EvidenceItemDto,
     ExchangeDto,
     PrDto,
+    PrStatusResponse,
     RelatedDto,
     ReportDetailResponse,
     ReportFactsDto,
@@ -38,6 +39,7 @@ from app.schemas.reports import (
 )
 from app.services.errors import ServiceError
 from app.services.events import EventBus
+from app.services.github import GitHubError, GitHubService, PullRequestNotFound
 
 DASHBOARD_SOURCE = "app"
 
@@ -170,6 +172,23 @@ async def get_report_or_404(
     if report is None:
         raise _not_found(report_id)
     return report
+
+
+async def pr_status(
+    session: AsyncSession, github: GitHubService, report_id: str
+) -> PrStatusResponse:
+    report = await get_report_or_404(session, report_id)
+    message = f"Report {report_id} has no GitHub pull request"
+    if report.pr_number is None:
+        raise ServiceError("not_found", message, report_id=report_id)
+    try:
+        return await github.status(report_id, report.pr_number)
+    except PullRequestNotFound:
+        raise ServiceError("not_found", message, report_id=report_id) from None
+    except GitHubError as error:
+        raise ServiceError(
+            "github_unavailable", str(error), report_id=report_id
+        ) from None
 
 
 def duplicate_of(duplicates: list[dict[str, Any]] | None) -> str | None:

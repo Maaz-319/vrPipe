@@ -61,6 +61,7 @@ class JobRunner:
         *,
         eval_mode: bool = False,
         rag_enabled: bool | None = None,
+        dup_check_explain: bool = False,
         trace: RunnableConfig | None = None,
     ) -> None:
         """Start a new report: set `processing` and run the graph from START.
@@ -79,6 +80,7 @@ class JobRunner:
                 "rag_enabled": settings.RAG_ENABLED
                 if rag_enabled is None
                 else rag_enabled,
+                "dup_check_explain": dup_check_explain,
             }
             await self.set_status(session, report_id, "processing")
         self._start(report_id, graph_input, eval_mode=eval_mode, trace=trace)

@@ -58,13 +58,13 @@ def decide(state: VrState) -> VerdictResult:
         raise MissingStateError("repro")
 
     if repro.outcome == "red":
-        attempt = _final_attempt(state)
+        attempt = final_attempt(state)
         if repro.fixed_in_candidate:
             return _fix_verified(state, screening, attempt)
         return _not_fixed(attempt)
 
     if repro.outcome == "not_vulnerable":
-        return _not_reproduced(screening, _final_attempt(state))
+        return _not_reproduced(screening, final_attempt(state))
 
     return VerdictResult(
         value="inconclusive",
@@ -191,17 +191,23 @@ def _all_endpoints_mapped(screening: Screening) -> bool:
     )
 
 
-def _final_attempt(state: VrState) -> SpecAttempt | None:
+def attempt_by_no(
+    attempts: list[SpecAttempt], attempt_no: int | None
+) -> SpecAttempt | None:
+    """The attempt with this number, or None when it is not in the list."""
+    if attempt_no is None:
+        return None
+    return next((a for a in attempts if a.attempt_no == attempt_no), None)
+
+
+def final_attempt(state: VrState) -> SpecAttempt | None:
+    """The attempt the outcome points at, or the last attempt when that one is not in state."""
     attempts = state.get("attempts", [])
     if not attempts:
         return None
     repro = state.get("repro")
-    final_no = repro.final_attempt_no if repro is not None else None
-    if final_no is not None:
-        match = next((a for a in attempts if a.attempt_no == final_no), None)
-        if match is not None:
-            return match
-    return attempts[-1]
+    match = attempt_by_no(attempts, repro.final_attempt_no if repro else None)
+    return match if match is not None else attempts[-1]
 
 
 def _run(attempt: SpecAttempt | None, target: str) -> TargetRun | None:
@@ -243,7 +249,7 @@ def _baseline_passed(attempt: SpecAttempt | None) -> bool:
 
 
 def _attempt_refs(state: VrState) -> list[str]:
-    attempt = _final_attempt(state)
+    attempt = final_attempt(state)
     if attempt is None:
         return []
     return [f"attempt:{attempt.attempt_no}"]

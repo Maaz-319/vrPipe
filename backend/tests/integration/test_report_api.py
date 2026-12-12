@@ -26,7 +26,9 @@ from app.services.jobs import JobRunner
 
 pytestmark = [
     pytest.mark.integration,
-    pytest.mark.usefixtures("offline_reproduction", "offline_intake_screening"),
+    pytest.mark.usefixtures(
+        "offline_reproduction", "offline_intake_screening", "offline_summary"
+    ),
 ]
 
 TOKEN = "test-token"

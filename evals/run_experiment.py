@@ -66,6 +66,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--rag", choices=["on", "off"], default="on")
     parser.add_argument("--run", type=int, required=True)
     parser.add_argument("--split", choices=["test", "dev"], default="test")
+    parser.add_argument(
+        "--explain", action="store_true", help="audit raw duplicate candidate scores"
+    )
     parser.add_argument("--only", help="comma-separated report ids, e.g. E-001,E-002")
     parser.add_argument("--judge", action="store_true")
     parser.add_argument("--ran-by", required=True, help="your initials, e.g. MA")
@@ -259,6 +262,7 @@ class Experimenter:
             report_id,
             eval_mode=True,
             rag_enabled=self.experiment == "full_rag_on",
+            dup_check_explain=self.args.explain,
             trace=self.trace_config(label, run_id),
         )
         await self.jobs.wait(report_id)

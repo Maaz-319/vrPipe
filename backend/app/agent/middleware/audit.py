@@ -1,18 +1,26 @@
 import json
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from langchain.agents.middleware import AgentMiddleware, AgentState, ToolCallRequest
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain.agents.middleware import AgentMiddleware, ToolCallRequest
+from langchain.agents.middleware.types import ModelRequest, ModelResponse
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langgraph.types import Command
 
 from app.agent.events import emit
+from app.agent.schemas.enums import Tier
 
 PREVIEW_CHARS = 300
 
 
 class AuditMiddleware(AgentMiddleware):
     """Emit tool_call, tool_result and llm_call events for the inner agent."""
+
+    def __init__(self, *, node: str = "reproduction", tier: Tier = "large") -> None:
+        super().__init__()
+        self.node = node
+        self.tier = tier
 
     async def awrap_tool_call(
         self,
@@ -24,37 +32,51 @@ class AuditMiddleware(AgentMiddleware):
         emit(
             "tool_call",
             {"tool": name, "args_preview": _preview(args)},
-            node="reproduction",
+            node=self.node,
         )
         response = await handler(request)
         emit(
             "tool_result",
             {"tool": name, "ok": _ok(response), "summary": _summary(response)},
-            node="reproduction",
+            node=self.node,
         )
         return response
 
-    async def aafter_model(
-        self, state: AgentState[Any], runtime: Any
-    ) -> dict[str, Any] | None:
-        messages = state.get("messages") or []
-        if not messages or not isinstance(messages[-1], AIMessage):
-            return None
-        message = messages[-1]
-        usage = message.usage_metadata or {}
-        emit(
-            "llm_call",
-            {
-                "tier": "large",
-                "model": message.response_metadata.get("model_name") or "",
-                "tokens_in": usage.get("input_tokens", 0),
-                "tokens_out": usage.get("output_tokens", 0),
-                "latency_ms": 0,
-                "langsmith_run_url": None,
-            },
-            node="reproduction",
-        )
-        return None
+    async def awrap_model_call(
+        self,
+        request: ModelRequest[Any],
+        handler: Callable[[ModelRequest[Any]], Awaitable[ModelResponse[Any]]],
+    ) -> ModelResponse[Any]:
+        started = time.perf_counter()
+        response = await handler(request)
+        message = _last_ai_message(response.result)
+        if message is not None:
+            usage = message.usage_metadata or {}
+            emit(
+                "llm_call",
+                {
+                    "tier": self.tier,
+                    "model": message.response_metadata.get("model_name")
+                    or _model_name(request.model),
+                    "tokens_in": usage.get("input_tokens", 0),
+                    "tokens_out": usage.get("output_tokens", 0),
+                    "latency_ms": round((time.perf_counter() - started) * 1000),
+                    "langsmith_run_url": None,
+                },
+                node=self.node,
+            )
+        return response
+
+
+def _last_ai_message(messages: list[BaseMessage]) -> AIMessage | None:
+    return next(
+        (message for message in reversed(messages) if isinstance(message, AIMessage)),
+        None,
+    )
+
+
+def _model_name(model: Any) -> str:
+    return str(getattr(model, "model_name", "") or "")
 
 
 def _preview(args: dict[str, Any]) -> str:
