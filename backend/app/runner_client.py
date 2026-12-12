@@ -1,3 +1,4 @@
+import asyncio
 from typing import Literal, Protocol
 
 import httpx
@@ -18,6 +19,17 @@ from app.agent.schemas.runner import (
 from app.config import settings
 
 RUNNER_RESPONSE_MARGIN_SECONDS = 30
+RUNNER_RETRY_DELAY_SECONDS = 3.0
+RUNNER_RETRIES = 1
+RETRYABLE_STATUS_CODES = frozenset({500, 502, 503})
+RETRYABLE_TRANSPORT_ERRORS = (
+    httpx.ConnectError,
+    httpx.ConnectTimeout,
+    httpx.PoolTimeout,
+    httpx.ReadError,
+    httpx.RemoteProtocolError,
+    httpx.WriteError,
+)
 
 FakeScenario = Literal[
     "accepted", "red_failed", "green_failed", "stable_failed", "error"
@@ -39,9 +51,16 @@ class Runner(Protocol):
 class RunnerClient:
     """Typed HTTP client for the runner container (technical_plan §9.2)."""
 
-    def __init__(self, http: httpx.AsyncClient, base_url: str) -> None:
+    def __init__(
+        self,
+        http: httpx.AsyncClient,
+        base_url: str,
+        *,
+        retry_delay: float = RUNNER_RETRY_DELAY_SECONDS,
+    ) -> None:
         self._http = http
         self._base_url = base_url.rstrip("/")
+        self._retry_delay = retry_delay
 
     async def health(self, timeout: float) -> bool:
         """True if the runner answers GET /health with 200."""
@@ -78,11 +97,28 @@ class RunnerClient:
     async def _post(
         self, path: str, body: dict[str, object], timeout: float
     ) -> httpx.Response:
-        response = await self._http.post(
-            f"{self._base_url}/{path}", json=body, timeout=timeout
-        )
-        response.raise_for_status()
-        return response
+        url = f"{self._base_url}/{path}"
+        for attempt in range(RUNNER_RETRIES + 1):
+            retry = False
+            try:
+                response = await self._http.post(url, json=body, timeout=timeout)
+            except httpx.TransportError as error:
+                if attempt == RUNNER_RETRIES or not isinstance(
+                    error, RETRYABLE_TRANSPORT_ERRORS
+                ):
+                    raise
+                retry = True
+            else:
+                if response.status_code in RETRYABLE_STATUS_CODES:
+                    if attempt == RUNNER_RETRIES:
+                        response.raise_for_status()
+                    retry = True
+                else:
+                    response.raise_for_status()
+                    return response
+            if retry:
+                await asyncio.sleep(self._retry_delay)
+        raise RuntimeError("runner request retry loop ended without a response")
 
 
 _FAKE_OUTCOMES: dict[FakeScenario, tuple[int, StoppedAt | None, RunStatus]] = {

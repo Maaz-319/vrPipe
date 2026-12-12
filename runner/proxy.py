@@ -13,6 +13,7 @@ from starlette.routing import Route
 from models import Exchange, RunTarget
 
 BODY_CAP_BYTES = 8 * 1024
+START_TIMEOUT_SECONDS = 10.0
 REQUEST_HEADERS_DROPPED = {"host", "content-length", "connection", "accept-encoding"}
 RESPONSE_HEADERS_DROPPED = {
     "content-length",
@@ -148,8 +149,12 @@ class ProxyPair:
 
     async def start(self) -> None:
         self._tasks = [asyncio.create_task(server.serve()) for server in self._servers]
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + START_TIMEOUT_SECONDS
         for server in self._servers:
             while not server.started:
+                if loop.time() > deadline:
+                    raise RuntimeError("a logging proxy did not start")
                 await asyncio.sleep(0.02)
 
     async def stop(self) -> None:
