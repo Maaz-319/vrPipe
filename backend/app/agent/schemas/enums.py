@@ -70,6 +70,7 @@ AttemptOutcome = Literal[
 ]
 MatchKind = Literal["exact", "semantic", "both"]
 Severity = Literal["none", "low", "medium", "high", "critical"]
+CvssMetricName = Literal["AV", "AC", "PR", "UI", "S", "C", "I", "A"]
 EvidenceKind = Literal[
     "facts",
     "screening",
