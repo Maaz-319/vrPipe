@@ -15,8 +15,14 @@ from pydantic import BaseModel, Field
 from app.agent.llm import StructuredResult
 from app.agent.nodes import intake, reproduction, screening
 from app.agent.nodes import routing as routing_node
+from app.agent.nodes import summary as summary_node
 from app.agent.openapi_index import OpenApiOperation
-from app.agent.schemas.llm import EndpointClaimOut, ReportFactsOut, ScreeningOut
+from app.agent.schemas.llm import (
+    EndpointClaimOut,
+    ReportFactsOut,
+    ScreeningOut,
+    SummaryOut,
+)
 from app.rag.collections import collection_configs
 from app.rag.loaders import FileLoader
 from app.rag.pipeline import IngestStats
@@ -46,6 +52,17 @@ OFFLINE_ANSWERS: dict[type[BaseModel], BaseModel] = {
         out_of_scope_reason=None,
         needs_info_reason=None,
         reason="offline",
+    ),
+    SummaryOut: SummaryOut(
+        headline="offline",
+        what_was_reported=[],
+        what_was_tested=[],
+        how_it_was_reproduced=[],
+        baseline_vs_candidate=[],
+        duplicates_and_related=[],
+        severity=[],
+        responsible_code=[],
+        recommended_next_action="offline",
     ),
 }
 
@@ -149,6 +166,12 @@ def offline_intake_screening(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(intake, "structured", _offline_structured)
     monkeypatch.setattr(screening, "structured", _offline_structured)
     monkeypatch.setattr(screening, "vampi_operations", lambda: [OFFLINE_OPERATION])
+
+
+@pytest.fixture
+def offline_summary(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real summary node with a canned answer, so the full graph runs without an LLM."""
+    monkeypatch.setattr(summary_node, "structured", _offline_structured)
 
 
 async def _review_all_off(config: object) -> bool:
