@@ -6,7 +6,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { ReportFilters, type FilterKey } from "@/components/dashboard/report-filters";
 import { ReportsTable } from "@/components/dashboard/reports-table";
-import { StatsCards } from "@/components/dashboard/stats-cards";
+import { FlowStrip } from "@/components/dashboard/flow-strip";
+import { fetchStats, STATS_KEY } from "@/components/shell/queries";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { api, type ReportListItem } from "@/lib/api/client";
@@ -14,7 +15,8 @@ import { isLabelKey, SEVERITY_LABELS, STATUS_LABELS, VERDICT_LABELS } from "@/li
 import { unwrap } from "@/lib/problem";
 
 const PAGE_SIZE = 20;
-const POLL_MS = 5000;
+const LIVE_POLL_MS = 5_000;
+const IDLE_POLL_MS = 30_000;
 
 function isRunning(items: ReportListItem[] | undefined): boolean {
   return items?.some((item) => item.status === "uploaded" || item.status === "processing") ?? false;
@@ -42,17 +44,17 @@ export function Dashboard() {
     offset: (page - 1) * PAGE_SIZE,
   } as const;
 
+  const stats = useQuery({
+    queryKey: STATS_KEY,
+    queryFn: fetchStats,
+    refetchInterval: (current) => ((current.state.data?.processing ?? 0) > 0 ? LIVE_POLL_MS : IDLE_POLL_MS),
+  });
+
   const reports = useQuery({
     queryKey: ["reports", query],
     queryFn: async () => unwrap(await api().GET("/api/reports", { params: { query } })),
-    refetchInterval: (current) => (isRunning(current.state.data?.items) ? POLL_MS : false),
-  });
-  const live = isRunning(reports.data?.items);
-
-  const stats = useQuery({
-    queryKey: ["reports", "stats"],
-    queryFn: async () => unwrap(await api().GET("/api/reports/stats")),
-    refetchInterval: live ? POLL_MS : false,
+    refetchInterval: (current) =>
+      isRunning(current.state.data?.items) || (stats.data?.processing ?? 0) > 0 ? LIVE_POLL_MS : IDLE_POLL_MS,
   });
 
   const setParam = (key: FilterKey | "page", value: string | null) => {
@@ -81,7 +83,11 @@ export function Dashboard() {
           <AlertDescription>{stats.error.message}</AlertDescription>
         </Alert>
       ) : (
-        <StatsCards stats={stats.data} />
+        <FlowStrip
+          stats={stats.data}
+          activeStatus={query.status ?? null}
+          onSelect={(next) => setParam("status", next)}
+        />
       )}
 
       <ReportFilters values={{ status, verdict, severity, q, sort: params.get("sort") }} onChange={setParam} />
