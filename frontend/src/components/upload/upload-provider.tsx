@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FileUpIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   createContext,
   useCallback,
@@ -37,13 +37,15 @@ function checkFiles(files: File[]): string | null {
   return null;
 }
 
+const DROP_PATH = "/";
+
 function hasFiles(event: DragEvent): boolean {
+  if (window.location.pathname !== DROP_PATH) return false;
   return Array.from(event.dataTransfer?.types ?? []).includes("Files");
 }
 
 export function UploadProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const pathname = usePathname();
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const depth = useRef(0);
@@ -95,10 +97,7 @@ export function UploadProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [created]);
 
-  const dropEnabled = pathname === "/";
-
   useEffect(() => {
-    if (!dropEnabled) return;
     const onEnter = (event: DragEvent) => {
       if (!hasFiles(event)) return;
       event.preventDefault();
@@ -130,7 +129,7 @@ export function UploadProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("dragleave", onLeave);
       window.removeEventListener("drop", onDrop);
     };
-  }, [dropEnabled, start]);
+  }, [start]);
 
   const visible = dragging || upload.isPending || problem !== null || created !== null;
 
