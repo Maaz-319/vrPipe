@@ -133,7 +133,7 @@ def split_exchange_seqs(
     for count in run_step_counts[1:]:
         chunks.append(secure[cursor : cursor + count])
         cursor += count
-    if chunks and len(secure) > cursor:
+    if len(chunks) > 1 and len(secure) > cursor:
         chunks[-1].extend(secure[cursor:])
     return chunks
 

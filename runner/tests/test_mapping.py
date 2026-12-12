@@ -184,6 +184,11 @@ def test_split_exchange_seqs_keeps_vulnerable_overflow():
     assert split_exchange_seqs(exchanges, [1]) == [[1, 2]]
 
 
+def test_split_exchange_seqs_never_puts_secure_requests_on_the_vulnerable_run():
+    exchanges = [exchange(1, "vulnerable"), exchange(2, "secure")]
+    assert split_exchange_seqs(exchanges, [1]) == [[1]]
+
+
 def test_split_exchange_seqs_with_an_empty_proxy_log():
     assert split_exchange_seqs([], [1, 1, 1]) == [[], [], []]
 
