@@ -5,12 +5,12 @@ from app.agent.cvss import assess
 from app.agent.events import emit_llm_call
 from app.agent.llm import structured
 from app.agent.prompt_loader import load_prompt
-from app.agent.schemas.domain import ReportFacts, ReproOutcome, SpecAttempt
+from app.agent.schemas.domain import ReportFacts, SpecAttempt
 from app.agent.schemas.llm import CvssOut
+from app.agent.schemas.runner import TargetRun
 from app.agent.state import VrState
-
-EXCERPT_CHARS = 400
-MAX_EXCHANGES = 3
+from app.agent.tools.exploitspec import step_response_excerpt
+from app.agent.verdict import final_attempt
 
 
 class MissingCvssInput(KeyError):
@@ -27,14 +27,14 @@ async def cvss(state: VrState) -> VrState:
     facts = state.get("facts")
     if facts is None:
         raise MissingCvssInput("facts")
-    evidence = observed_evidence(
-        final_attempt(state.get("attempts") or [], state.get("repro"))
-    )
+    attempt = final_attempt(state)
     result = await structured(
         "large",
         CvssOut,
         system=load_prompt("cvss"),
-        user=build_cvss_message(facts, evidence),
+        user=build_cvss_message(
+            facts, observed_evidence(attempt), oracle_response(attempt)
+        ),
         node="cvss",
     )
     emit_llm_call("cvss", "large", result)
@@ -46,38 +46,32 @@ async def code_locate(state: VrState) -> VrState:
     return {"code_locations": []}
 
 
-def final_attempt(
-    attempts: list[SpecAttempt], repro: ReproOutcome | None
-) -> SpecAttempt | None:
-    """The attempt the outcome points at, if it is still in state."""
-    if repro is None or repro.final_attempt_no is None:
+def baseline_run(attempt: SpecAttempt | None) -> TargetRun | None:
+    """The run on the vulnerable target, if the attempt was calibrated."""
+    if attempt is None or attempt.calibrate is None:
         return None
     return next(
-        (
-            attempt
-            for attempt in attempts
-            if attempt.attempt_no == repro.final_attempt_no
-        ),
-        None,
+        (run for run in attempt.calibrate.runs if run.target == "vulnerable"), None
     )
 
 
 def observed_evidence(attempt: SpecAttempt | None) -> dict[str, Any]:
-    """What the run showed on the vulnerable target: the failed oracle step and the last responses."""
-    if attempt is None or attempt.calibrate is None:
-        return {}
-    baseline = next(
-        (run for run in attempt.calibrate.runs if run.target == "vulnerable"), None
-    )
-    if baseline is None:
+    """What the run showed on the vulnerable target: the failed oracle step and its request."""
+    baseline = baseline_run(attempt)
+    if attempt is None or attempt.calibrate is None or baseline is None:
         return {}
     failed = next(
         (step for step in baseline.steps if step.index == baseline.failed_step), None
     )
-    seqs = set(baseline.exchange_seqs)
-    exchanges = [
-        exchange for exchange in attempt.calibrate.exchanges if exchange.seq in seqs
-    ][-MAX_EXCHANGES:]
+    seq = (
+        baseline.exchange_seqs[baseline.failed_step]
+        if baseline.failed_step is not None
+        and baseline.failed_step < len(baseline.exchange_seqs)
+        else None
+    )
+    exchange = next(
+        (item for item in attempt.calibrate.exchanges if item.seq == seq), None
+    )
     return {
         "baseline_status": baseline.status,
         "failed_step": None
@@ -87,24 +81,35 @@ def observed_evidence(attempt: SpecAttempt | None) -> dict[str, Any]:
             "is_oracle": failed.is_oracle,
             "failed_assertions": failed.failed_assertions,
         },
-        "exchanges": [
-            {
-                "method": exchange.method,
-                "path": exchange.path,
-                "status": exchange.status,
-                "response_excerpt": (exchange.response_body or "")[:EXCERPT_CHARS],
-            }
-            for exchange in exchanges
-        ],
+        "oracle_request": None
+        if exchange is None
+        else {
+            "method": exchange.method,
+            "path": exchange.path,
+            "status": exchange.status,
+        },
     }
 
 
-def build_cvss_message(facts: ReportFacts, evidence: dict[str, Any]) -> str:
-    """The human message: the facts without the claimed severity, plus the observed evidence."""
+def oracle_response(attempt: SpecAttempt | None) -> str | None:
+    """The oracle step's response body on the vulnerable target, wrapped as untrusted."""
+    baseline = baseline_run(attempt)
+    if attempt is None or attempt.calibrate is None or baseline is None:
+        return None
+    if baseline.failed_step is None:
+        return None
+    return step_response_excerpt(attempt.calibrate, baseline, baseline.failed_step)
+
+
+def build_cvss_message(
+    facts: ReportFacts, evidence: dict[str, Any], response: str | None
+) -> str:
+    """The human message: the facts without the claimed severity, the observed evidence and the oracle response."""
     scored = facts.model_dump(mode="json")
     scored.pop("claimed_severity", None)
     scored.pop("claimed_cvss_vector", None)
     return (
         f"<report_facts>{json.dumps(scored)}</report_facts>\n"
         f"<observed_evidence>{json.dumps(evidence)}</observed_evidence>"
+        + ("" if response is None else f"\n{response}")
     )
