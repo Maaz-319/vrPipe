@@ -415,6 +415,11 @@ def test_infra_errors_become_failed_on_the_third_strike() -> None:
     assert is_infra_error("timeout")
     assert is_infra_error("RateLimitError: Error code: 429")
     assert is_infra_error("APIConnectionError: Connection error.")
+    assert is_infra_error(
+        "OpenAIInvalidRequestError: Error code: 400 - Organization has been restricted."
+    )
+    assert is_infra_error("AuthenticationError: Error code: 401 - invalid api key")
+    assert not is_infra_error("BadRequestError: Error code: 400 - tool call failed")
     assert not is_infra_error("KeyError: 'facts'")
     assert not is_infra_error(None)
     second = record("E-1", "infra_error", infra=2)
