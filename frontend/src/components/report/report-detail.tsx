@@ -16,6 +16,7 @@ import { AttemptsList } from "@/components/report/attempts-list";
 import { AuditTrailCard } from "@/components/report/audit-trail";
 import { EvidenceProvider } from "@/components/report/evidence";
 import { LiveProgress } from "@/components/report/live-progress";
+import { DecisionCard, PrCard, ReviewActions } from "@/components/report/review-actions";
 import {
   FactsCard,
   OriginalReportCard,
@@ -39,6 +40,11 @@ export function ReportDetailView() {
   const [openAttempt, setOpenAttempt] = useState<number | null>(null);
   const stream = useReportEvents(id, streamKey);
 
+  const refresh = () => {
+    setStreamKey((key) => key + 1);
+    void queryClient.invalidateQueries({ queryKey: ["report", id] });
+  };
+
   const report = useQuery({
     queryKey: ["report", id],
     queryFn: async () =>
@@ -53,8 +59,7 @@ export function ReportDetailView() {
       ),
     onSuccess: () => {
       toast.success("Retrying from the last checkpoint");
-      setStreamKey((key) => key + 1);
-      void queryClient.invalidateQueries({ queryKey: ["report", id] });
+      refresh();
     },
     onError: (error) => toast.error(error.message),
   });
@@ -105,13 +110,21 @@ export function ReportDetailView() {
             Failed{data.error ? ` in ${data.error.node}` : ""}
           </AlertTitle>
           <AlertDescription>{data.error?.message ?? "The run stopped with a system error."}</AlertDescription>
-          <AlertAction>
-            <Button size="sm" disabled={retry.isPending} onClick={() => retry.mutate()}>
-              {retry.isPending ? "Retrying…" : "Retry"}
-            </Button>
-          </AlertAction>
+          {data.error?.retryable !== false && (
+            <AlertAction>
+              <Button size="sm" disabled={retry.isPending} onClick={() => retry.mutate()}>
+                {retry.isPending ? "Retrying…" : "Retry"}
+              </Button>
+            </AlertAction>
+          )}
         </Alert>
       )}
+
+      {data.status === "awaiting_review" && (
+        <ReviewActions reportId={id} verdict={data.verdict} onDecided={refresh} />
+      )}
+      {data.decision && <DecisionCard decision={data.decision} />}
+      {data.pr && <PrCard reportId={id} pr={data.pr} />}
 
       <LiveProgress key={streamKey} reportId={id} running={running} stream={stream} />
       <EvidenceProvider index={data.evidence_index} onOpenAttempt={setOpenAttempt}>
