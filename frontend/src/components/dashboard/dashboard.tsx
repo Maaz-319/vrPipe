@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-import { ReportFilters, type FilterKey } from "@/components/dashboard/report-filters";
+import { parseSort, ReportFilters, type FilterKey } from "@/components/dashboard/report-filters";
 import { ReportsTable } from "@/components/dashboard/reports-table";
 import { FlowStrip } from "@/components/dashboard/flow-strip";
 import { fetchStats, STATS_KEY } from "@/components/shell/queries";
@@ -31,7 +31,7 @@ export function Dashboard() {
   const verdict = params.get("verdict");
   const severity = params.get("severity");
   const q = params.get("q");
-  const sort = params.get("sort") === "created_at" ? "created_at" : "-created_at";
+  const sort = parseSort(params.get("sort"));
   const page = Math.max(1, Number(params.get("page")) || 1);
 
   const query = {
@@ -71,9 +71,9 @@ export function Dashboard() {
   const filtered = Boolean(status || verdict || severity || q);
 
   return (
-    <section className="flex flex-col gap-6">
+    <section className="flex flex-col gap-8">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Dashboard</h1>
+        <h1 className="text-[1.9375rem] leading-tight font-semibold tracking-tight">Reports</h1>
         <Button nativeButton={false} render={<Link href="/upload" />}>Upload report</Button>
       </div>
 
@@ -107,10 +107,11 @@ export function Dashboard() {
       ) : (
         <>
           <ReportsTable items={reports.data?.items} />
-          <div className="flex items-center justify-end gap-3 text-sm">
-            <span className="text-muted-foreground">
-              Page {page} of {lastPage} · {total} reports
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span className="tabular text-muted-foreground">
+              {(page - 1) * PAGE_SIZE + 1}-{Math.min(page * PAGE_SIZE, total)} of {total}
             </span>
+            <span className="flex items-center gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -127,6 +128,7 @@ export function Dashboard() {
             >
               Next
             </Button>
+            </span>
           </div>
         </>
       )}
