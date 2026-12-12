@@ -20,7 +20,8 @@ from app.db.session import SessionMaker
 from app.rag.facts_text import format_facts_text
 from app.rag.history import history_doc
 from app.rag.pipeline import ChunkIngestPipeline, IngestStats
-from app.rag.runtime import SPEC_YAML_KEY, RagStore, build_store, rag_collections
+from app.rag.runtime import RagStore, build_store, rag_collections
+from app.rag.saved_specs import saved_spec_doc
 from app.rag.types import HISTORY, SAVED_SPECS, SourceDoc
 
 INDEX_FILE = "index.yaml"
@@ -185,17 +186,15 @@ def seed_records(seed: Seed, operations: list[OpenApiOperation]) -> SeedRecords:
         yaml=seed.spec.yaml,
         approved_at=decided_at,
     )
-    saved_spec_doc = SourceDoc(
-        source_id=seed.spec.id,
-        text=f"{facts_text}\nspec: {seed.spec.name}",
-        metadata={
-            "spec_id": seed.spec.id,
-            "report_id": entry.id,
-            **operations_metadata,
-            SPEC_YAML_KEY: seed.spec.yaml,
-        },
+    spec_doc = saved_spec_doc(
+        seed.spec.id,
+        entry.id,
+        facts_text,
+        seed.spec.name,
+        seed.spec.yaml,
+        operations_metadata,
     )
-    return SeedRecords(report, saved_spec, history, saved_spec_doc)
+    return SeedRecords(report, saved_spec, history, spec_doc)
 
 
 async def save_seeds(session: AsyncSession, records: list[SeedRecords]) -> None:

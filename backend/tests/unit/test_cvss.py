@@ -293,6 +293,7 @@ async def test_node_scores_from_observed_evidence() -> None:
     assert "<report_facts>" in user
     assert "<observed_evidence>" in user
     assert "status: expected 404, actual 200" in user
+    assert '<untrusted_response>{"title": "secret"}</untrusted_response>' in user
     assert "Critical" not in user
     assert "9.8" not in user
 
@@ -302,35 +303,31 @@ async def test_node_needs_facts() -> None:
         await triage.cvss({})
 
 
-def test_evidence_takes_the_failed_oracle_step_and_last_baseline_exchanges() -> None:
+def test_evidence_takes_the_failed_oracle_step_and_its_request() -> None:
     evidence = triage.observed_evidence(_attempt(1))
 
-    assert evidence["baseline_status"] == "failed"
-    assert evidence["failed_step"] == {
-        "name": "oracle: attacker cannot read the victim's book",
-        "is_oracle": True,
-        "failed_assertions": ["status: expected 404, actual 200"],
+    assert evidence == {
+        "baseline_status": "failed",
+        "failed_step": {
+            "name": "oracle: attacker cannot read the victim's book",
+            "is_oracle": True,
+            "failed_assertions": ["status: expected 404, actual 200"],
+        },
+        "oracle_request": {
+            "method": "GET",
+            "path": "/books/v1/secret",
+            "status": 200,
+        },
     }
-    assert [item["response_excerpt"] for item in evidence["exchanges"]] == [
-        '{"title": "secret"}',
-        '{"title": "secret"}',
-        '{"title": "secret"}',
-    ]
+
+
+def test_oracle_response_is_wrapped_as_untrusted() -> None:
+    assert (
+        triage.oracle_response(_attempt(1))
+        == '<untrusted_response>{"title": "secret"}</untrusted_response>'
+    )
 
 
 def test_evidence_is_empty_without_a_calibrated_attempt() -> None:
     assert triage.observed_evidence(None) == {}
-
-
-def test_final_attempt_follows_the_outcome() -> None:
-    attempts = [_attempt(1), _attempt(2)]
-    repro = ReproOutcome(
-        outcome="red",
-        final_attempt_no=1,
-        fixed_in_candidate=True,
-        attempts_used=2,
-        last_error=None,
-    )
-
-    assert triage.final_attempt(attempts, repro) is attempts[0]
-    assert triage.final_attempt(attempts, None) is None
+    assert triage.oracle_response(None) is None

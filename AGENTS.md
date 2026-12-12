@@ -62,8 +62,8 @@ CI only runs lint, type checks and unit tests. Builds are your job:
 
 | Changed | Run |
 |---|---|
-| `backend/` | `uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest -m "not integration"` |
-| `runner/` | same as backend, inside `runner/` |
+| `backend/` or `evals/` | inside `backend/`: `uv run ruff check . ../evals && uv run ruff format --check . ../evals && uv run pyright && uv run pytest -m "not integration"` |
+| `runner/` | inside `runner/`: `uv run ruff check . && uv run ruff format --check . && uv run pyright && uv run pytest -m "not integration"` |
 | `frontend/` | `npm run lint && npx tsc --noEmit && npm run build` |
 | a `Dockerfile` or `compose.yaml` | `docker compose build <service>` |
 | runner or reproduction code | `uv run pytest -m integration` with `docker compose up` running |

@@ -1,14 +1,12 @@
-from typing import Literal
+from typing import get_args
 
 from cvss import CVSS3
 
 from app.agent.schemas.domain import CvssAssessment, CvssMetric
-from app.agent.schemas.enums import Severity
+from app.agent.schemas.enums import CvssMetricName, Severity
 from app.agent.schemas.llm import CvssOut
 
-MetricName = Literal["AV", "AC", "PR", "UI", "S", "C", "I", "A"]
-
-METRICS: tuple[tuple[MetricName, str], ...] = (
+METRICS: tuple[tuple[CvssMetricName, str], ...] = (
     ("AV", "attack_vector"),
     ("AC", "attack_complexity"),
     ("PR", "privileges_required"),
@@ -19,13 +17,7 @@ METRICS: tuple[tuple[MetricName, str], ...] = (
     ("A", "availability"),
 )
 
-RATINGS: dict[str, Severity] = {
-    "none": "none",
-    "low": "low",
-    "medium": "medium",
-    "high": "high",
-    "critical": "critical",
-}
+RATINGS: dict[str, Severity] = {rating: rating for rating in get_args(Severity)}
 
 
 def build_vector(answer: CvssOut) -> str:
