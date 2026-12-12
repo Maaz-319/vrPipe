@@ -151,6 +151,11 @@ export function formatDuration(ms: number): string {
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
+export function humanize(value: string): string {
+  const text = value.replaceAll("_", " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export function isLabelKey<K extends string>(labels: Record<K, string>, value: string): value is K {
   return Object.hasOwn(labels, value);
 }
