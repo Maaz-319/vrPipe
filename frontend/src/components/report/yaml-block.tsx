@@ -1,10 +1,25 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
-import type { HighlighterCore, ThemedToken } from "shiki/core";
+import type { HighlighterCore, ThemeRegistration, ThemedToken } from "shiki/core";
 
-type TokenStyle = CSSProperties & Record<`--${string}`, string>;
+import { cn } from "@/lib/utils";
+
 type Highlighted = { code: string; lines: ThemedToken[][] };
+
+const BENCH_THEME: ThemeRegistration = {
+  name: "vrpipe-bench",
+  type: "dark",
+  colors: { "editor.background": "#16212f", "editor.foreground": "#e4eaf2" },
+  tokenColors: [
+    { scope: ["comment", "punctuation.definition.comment"], settings: { foreground: "#8c9ab0", fontStyle: "italic" } },
+    { scope: ["entity.name.tag", "support.type.property-name"], settings: { foreground: "#e4eaf2" } },
+    { scope: ["string", "string.unquoted"], settings: { foreground: "#b9c7d8" } },
+    { scope: ["constant.numeric", "constant.language"], settings: { foreground: "#d8c49c" } },
+    { scope: ["punctuation", "keyword.control.flow"], settings: { foreground: "#8c9ab0" } },
+    { scope: ["variable", "entity.name.type.anchor"], settings: { foreground: "#a9c4e0" } },
+  ],
+};
 
 let highlighter: Promise<HighlighterCore> | undefined;
 
@@ -15,7 +30,7 @@ function getHighlighter(): Promise<HighlighterCore> {
       import("shiki/engine/javascript"),
     ]);
     return createHighlighterCore({
-      themes: [import("shiki/themes/github-light.mjs"), import("shiki/themes/github-dark.mjs")],
+      themes: [BENCH_THEME],
       langs: [import("shiki/langs/yaml.mjs")],
       engine: createJavaScriptRegexEngine(),
     });
@@ -23,9 +38,11 @@ function getHighlighter(): Promise<HighlighterCore> {
   return highlighter;
 }
 
-function tokenStyle(token: ThemedToken): TokenStyle {
-  const style = token.htmlStyle ?? {};
-  return { color: style.color, "--shiki-dark": style["--shiki-dark"] ?? "inherit" };
+function tokenStyle(token: ThemedToken): CSSProperties {
+  return {
+    color: token.color,
+    fontStyle: token.fontStyle === 1 ? "italic" : undefined,
+  };
 }
 
 /** YAML with syntax colors. Tokens render as React text, so untrusted content is never parsed as HTML. */
@@ -36,10 +53,7 @@ export function YamlBlock({ code, id, className }: { code: string; id?: string; 
     let live = true;
     getHighlighter()
       .then((hl) => {
-        const { tokens } = hl.codeToTokens(code, {
-          lang: "yaml",
-          themes: { light: "github-light", dark: "github-dark" },
-        });
+        const { tokens } = hl.codeToTokens(code, { lang: "yaml", theme: "vrpipe-bench" });
         if (live) setHighlighted({ code, lines: tokens });
       })
       .catch(() => {});
@@ -52,14 +66,17 @@ export function YamlBlock({ code, id, className }: { code: string; id?: string; 
   return (
     <pre
       id={id}
-      className={`max-h-96 overflow-auto rounded-md bg-muted p-3 font-mono text-xs ${className ?? ""}`}
+      className={cn(
+        "max-h-[32rem] overflow-auto rounded-md border border-border bg-chassis p-4 font-mono text-[0.8125rem] leading-relaxed",
+        className,
+      )}
     >
       <code>
         {lines
           ? lines.map((line, lineNo) => (
               <span key={lineNo}>
                 {line.map((token, tokenNo) => (
-                  <span key={tokenNo} style={tokenStyle(token)} className="dark:text-(--shiki-dark)!">
+                  <span key={tokenNo} style={tokenStyle(token)}>
                     {token.content}
                   </span>
                 ))}

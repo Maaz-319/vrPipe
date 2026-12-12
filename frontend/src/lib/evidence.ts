@@ -30,3 +30,7 @@ export function attemptOfRef(ref: string): number | null {
   const match = ATTEMPT_REF.exec(ref);
   return match ? Number(match[1]) : null;
 }
+
+export function isSpecRef(ref: string): boolean {
+  return /^attempt:\d+\/spec$/.test(ref);
+}

@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -12,7 +12,8 @@ import {
   SeveritySection,
   SummarySection,
 } from "@/components/report/analysis-cards";
-import { AttemptsList } from "@/components/report/attempts-list";
+import type { InspectorTab } from "@/components/report/attempt-detail";
+import { ReproductionPanel } from "@/components/report/attempts-list";
 import { AuditTrailCard } from "@/components/report/audit-trail";
 import { EvidenceProvider } from "@/components/report/evidence";
 import { LiveProgress } from "@/components/report/live-progress";
@@ -25,6 +26,7 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, type ReportDetail } from "@/lib/api/client";
+import { isSpecRef } from "@/lib/evidence";
 import { isRunningStatus } from "@/lib/format";
 import { ApiError, unwrap } from "@/lib/problem";
 import { useReportEvents } from "@/lib/sse";
@@ -59,14 +61,21 @@ export function ReportDetailView() {
   const queryClient = useQueryClient();
   const [streamKey, setStreamKey] = useState(0);
   const [openAttempt, setOpenAttempt] = useState<number | null>(null);
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("result");
   const stream = useReportEvents(id, streamKey);
 
   const openAttemptSection = (attemptNo: number) => {
     setOpenAttempt(attemptNo);
+    setInspectorTab("result");
     document
       .getElementById(SECTION_IDS.reproduction)
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
+
+  const openFromEvidence = useCallback((attemptNo: number, ref: string) => {
+    setOpenAttempt(attemptNo);
+    setInspectorTab(isSpecRef(ref) ? "spec" : "result");
+  }, []);
 
   const refresh = () => {
     setStreamKey((key) => key + 1);
@@ -118,7 +127,7 @@ export function ReportDetailView() {
   const sections = availableSections(data);
 
   return (
-    <EvidenceProvider index={data.evidence_index} onOpenAttempt={setOpenAttempt}>
+    <EvidenceProvider index={data.evidence_index} onOpenAttempt={openFromEvidence}>
       <article className="flex flex-col">
         <ReportHeader report={data} events={stream.events} />
 
@@ -160,11 +169,14 @@ export function ReportDetailView() {
             {data.summary && <SummarySection summary={data.summary} />}
             {sections.includes("reproduction") && (
               <ReportSection section="reproduction" title="Reproduction">
-                <AttemptsList
+                <ReproductionPanel
                   reportId={id}
                   attempts={data.attempts}
-                  open={openAttempt}
-                  onOpenChange={setOpenAttempt}
+                  repro={data.repro}
+                  selected={openAttempt}
+                  onSelect={setOpenAttempt}
+                  tab={inspectorTab}
+                  onTabChange={setInspectorTab}
                 />
               </ReportSection>
             )}

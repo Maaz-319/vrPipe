@@ -47,7 +47,7 @@ export function EvidenceProvider({
   children,
 }: {
   index: EvidenceIndex;
-  onOpenAttempt: (attemptNo: number) => void;
+  onOpenAttempt: (attemptNo: number, ref: string) => void;
   children: ReactNode;
 }) {
   const [flashing, setFlashing] = useState<string | null>(null);
@@ -63,7 +63,7 @@ export function EvidenceProvider({
       const item = index[ref];
       if (!item) return;
       const attemptNo = attemptOfRef(ref);
-      if (attemptNo !== null) onOpenAttempt(attemptNo);
+      if (attemptNo !== null) onOpenAttempt(attemptNo, ref);
       scrollWhenRendered(item.ui_anchor, () => setFlashing(item.ui_anchor));
     },
     [index, onOpenAttempt],
