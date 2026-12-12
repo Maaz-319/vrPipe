@@ -21,6 +21,7 @@ from app.agent.llm import (
     RETRY_INITIAL_DELAY_SECONDS,
     RETRY_MAX_DELAY_SECONDS,
     get_model,
+    is_retryable_model_error,
 )
 from app.agent.middleware.audit import AuditMiddleware
 from app.agent.middleware.injection_guard import (
@@ -133,7 +134,8 @@ def _middleware() -> list[AgentMiddleware[Any, Any, Any]]:
         ),
         ModelRetryMiddleware(
             max_retries=settings.LLM_MAX_RETRIES,
-            on_failure="continue",
+            retry_on=is_retryable_model_error,
+            on_failure="error",
             initial_delay=RETRY_INITIAL_DELAY_SECONDS,
             max_delay=RETRY_MAX_DELAY_SECONDS,
             jitter=True,
