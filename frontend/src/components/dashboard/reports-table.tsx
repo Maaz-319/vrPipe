@@ -37,10 +37,14 @@ export function ReportsTable({ items }: { items: ReportListItem[] | undefined })
                 </TableCell>
                 <TableCell className="max-w-80 truncate">{report.title ?? "Untitled"}</TableCell>
                 <TableCell>
-                  <StatusBadge status={report.status} />
+                  <StatusBadge status={report.status} stage={report.stage} />
                 </TableCell>
                 <TableCell>
-                  <VerdictBadge verdict={report.verdict} />
+                  <VerdictBadge
+                    verdict={report.verdict}
+                    confidence={report.confidence}
+                    duplicateOf={report.duplicate_of}
+                  />
                 </TableCell>
                 <TableCell>{report.severity ? SEVERITY_LABELS[report.severity] : "–"}</TableCell>
                 <TableCell className="text-muted-foreground">{formatDate(report.created_at)}</TableCell>

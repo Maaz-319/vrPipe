@@ -1,18 +1,48 @@
-import { Badge } from "@/components/ui/badge";
-import type { Status } from "@/lib/api/client";
-import { STATUS_LABELS } from "@/lib/format";
+import type { Stage, Status } from "@/lib/api/client";
+import {
+  isRunningStatus,
+  SIGNAL_BG,
+  SIGNAL_BORDER,
+  STAGE_LABELS,
+  STATUS_LABELS,
+  STATUS_SIGNAL,
+} from "@/lib/format";
+import { cn } from "@/lib/utils";
 
-const VARIANTS: Record<Status, "default" | "secondary" | "destructive" | "outline"> = {
-  uploaded: "outline",
-  processing: "outline",
-  awaiting_review: "default",
-  approved_pr_opened: "secondary",
-  approved_closed: "secondary",
-  rejected: "secondary",
-  auto_closed: "secondary",
-  failed: "destructive",
-};
+function statusText(status: Status, stage: Stage | null | undefined): string {
+  if (isRunningStatus(status) && stage) return STAGE_LABELS[stage];
+  if (status === "failed" && stage) return `Failed at ${STAGE_LABELS[stage].toLowerCase()}`;
+  return STATUS_LABELS[status];
+}
 
-export function StatusBadge({ status }: { status: Status }) {
-  return <Badge variant={VARIANTS[status]}>{STATUS_LABELS[status]}</Badge>;
+export function StatusDot({ status, className }: { status: Status; className?: string }) {
+  const signal = STATUS_SIGNAL[status];
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "inline-block size-2 shrink-0 rounded-full",
+        status === "rejected" ? cn("border-2 bg-transparent", SIGNAL_BORDER[signal]) : SIGNAL_BG[signal],
+        isRunningStatus(status) && "animate-signal-pulse",
+        className,
+      )}
+    />
+  );
+}
+
+export function StatusBadge({
+  status,
+  stage,
+  className,
+}: {
+  status: Status;
+  stage?: Stage | null;
+  className?: string;
+}) {
+  return (
+    <span className={cn("inline-flex items-center gap-2 text-sm whitespace-nowrap", className)}>
+      <StatusDot status={status} />
+      <span>{statusText(status, stage)}</span>
+    </span>
+  );
 }

@@ -50,6 +50,70 @@ export const STAGE_LABELS: Record<Stage, string> = {
   done: "Done",
 };
 
+export type Signal = "fault" | "pass" | "hold" | "caution" | "scale";
+
+export const STATUS_SIGNAL: Record<Status, Signal> = {
+  uploaded: "hold",
+  processing: "hold",
+  awaiting_review: "caution",
+  approved_pr_opened: "pass",
+  approved_closed: "pass",
+  rejected: "fault",
+  auto_closed: "scale",
+  failed: "fault",
+};
+
+export const VERDICT_SIGNAL: Record<Verdict, Signal> = {
+  confirmed_fix_verified: "fault",
+  confirmed_not_fixed: "fault",
+  not_reproduced: "scale",
+  duplicate: "hold",
+  already_covered: "hold",
+  needs_info: "scale",
+  out_of_scope: "scale",
+  inconclusive: "caution",
+};
+
+export const SEVERITY_SIGNAL: Record<Severity, Signal> = {
+  none: "scale",
+  low: "scale",
+  medium: "caution",
+  high: "fault",
+  critical: "fault",
+};
+
+export const SIGNAL_TEXT: Record<Signal, string> = {
+  fault: "text-fault",
+  pass: "text-pass",
+  hold: "text-hold",
+  caution: "text-caution",
+  scale: "text-scale",
+};
+
+export const SIGNAL_BG: Record<Signal, string> = {
+  fault: "bg-fault",
+  pass: "bg-pass",
+  hold: "bg-hold",
+  caution: "bg-caution",
+  scale: "bg-scale",
+};
+
+export const SIGNAL_BORDER: Record<Signal, string> = {
+  fault: "border-fault",
+  pass: "border-pass",
+  hold: "border-hold",
+  caution: "border-caution",
+  scale: "border-scale",
+};
+
+export function isRunningStatus(status: Status): boolean {
+  return status === "uploaded" || status === "processing";
+}
+
+export function isConfirmed(verdict: Verdict | null | undefined): boolean {
+  return verdict === "confirmed_fix_verified" || verdict === "confirmed_not_fixed";
+}
+
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeStyle: "short",
