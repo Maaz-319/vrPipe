@@ -85,20 +85,20 @@ def prepare(yaml_text: str) -> tuple[dict[str, Any], list[str]]:
     return rewritten, names
 
 
-def parse_json_output(stdout: str, stderr: str, exit_code: int) -> dict[str, Any]:
+def parse_json_output(
+    stdout: str, stderr: str, exit_code: int
+) -> tuple[dict[str, Any] | None, str]:
     try:
         parsed = json.loads(stdout)
-    except json.JSONDecodeError as error:
+    except json.JSONDecodeError:
         detail = (stderr or stdout).strip()[-500:]
-        raise HTTPException(
-            status_code=502,
-            detail=f"exploitspec exit {exit_code}, no JSON output: {detail}",
-        ) from error
-    if not isinstance(parsed, dict):
-        raise HTTPException(
-            status_code=502, detail="exploitspec JSON output is not an object"
+        return (
+            None,
+            f"exploitspec exit {exit_code}, no JSON output: {detail}",
         )
-    return parsed
+    if not isinstance(parsed, dict):
+        return None, "exploitspec JSON output is not an object"
+    return parsed, ""
 
 
 @app.get("/health")
@@ -182,13 +182,20 @@ async def run(request: RunRequest) -> RunResult:
             raise HTTPException(status_code=504, detail=str(error)) from error
         except executor.ResetFailed as error:
             raise HTTPException(status_code=503, detail=str(error)) from error
-        raw = parse_json_output(stdout, stderr, code)
+        raw, detail = parse_json_output(stdout, stderr, code)
+        duration_ms = executor.elapsed_ms(started)
+        if raw is None:
+            return mapping.error_run_result(
+                detail, code, state.log.snapshot(), duration_ms
+            )
         try:
             return mapping.map_run_result(
-                raw, names, state.log.snapshot(), code, executor.elapsed_ms(started)
+                raw, names, state.log.snapshot(), code, duration_ms
             )
         except mapping.ExploitSpecOutputError as error:
-            raise HTTPException(status_code=502, detail=str(error)) from error
+            return mapping.error_run_result(
+                str(error), code, state.log.snapshot(), duration_ms
+            )
 
 
 @app.post("/calibrate")
@@ -231,7 +238,17 @@ async def calibrate(request: CalibrateRequest) -> CalibrateResult:
             raise HTTPException(status_code=504, detail=str(error)) from error
         except executor.ResetFailed as error:
             raise HTTPException(status_code=503, detail=str(error)) from error
-        raw = parse_json_output(stdout, stderr, code)
+        raw, detail = parse_json_output(stdout, stderr, code)
+        duration_ms = executor.elapsed_ms(started)
+        if raw is None:
+            return mapping.error_calibrate(
+                detail,
+                code,
+                state.log.snapshot(),
+                argv,
+                state.version,
+                duration_ms,
+            )
         return mapping.map_calibrate(
             raw,
             names,
@@ -239,5 +256,5 @@ async def calibrate(request: CalibrateRequest) -> CalibrateResult:
             code,
             argv,
             state.version,
-            executor.elapsed_ms(started),
+            duration_ms,
         )

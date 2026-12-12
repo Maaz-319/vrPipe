@@ -1,5 +1,7 @@
 from mapping import (
     ExploitSpecOutputError,
+    error_calibrate,
+    error_run_result,
     failed_assertions,
     map_calibrate,
     map_run_result,
@@ -165,6 +167,57 @@ def test_split_exchange_seqs_uses_step_counts_per_run():
         exchange(3, "secure"),
     ]
     assert split_exchange_seqs(exchanges, [1, 1, 1]) == [[1], [2], [3]]
+
+
+def test_split_exchange_seqs_keeps_overflow_on_the_last_run():
+    exchanges = [
+        exchange(1, "vulnerable"),
+        exchange(2, "secure"),
+        exchange(3, "secure"),
+        exchange(4, "secure"),
+    ]
+    assert split_exchange_seqs(exchanges, [1, 1, 1]) == [[1], [2], [3, 4]]
+
+
+def test_split_exchange_seqs_keeps_vulnerable_overflow():
+    exchanges = [exchange(1, "vulnerable"), exchange(2, "vulnerable")]
+    assert split_exchange_seqs(exchanges, [1]) == [[1, 2]]
+
+
+def test_split_exchange_seqs_never_puts_secure_requests_on_the_vulnerable_run():
+    exchanges = [exchange(1, "vulnerable"), exchange(2, "secure")]
+    assert split_exchange_seqs(exchanges, [1]) == [[1]]
+
+
+def test_split_exchange_seqs_with_an_empty_proxy_log():
+    assert split_exchange_seqs([], [1, 1, 1]) == [[], [], []]
+
+
+def test_split_exchange_seqs_without_runs():
+    assert split_exchange_seqs([exchange(1, "vulnerable")], []) == []
+
+
+def test_error_calibrate_marks_a_crash_as_red():
+    result = error_calibrate("boom", 2, [], ["exploitspec"], "0.2.0", 5)
+    assert result.exit_code == 2
+    assert result.stopped_at == "RED"
+    assert result.runs == []
+    assert result.exchanges == []
+    assert result.raw == {"error": "boom"}
+
+
+def test_error_calibrate_turns_success_without_output_into_a_crash():
+    result = error_calibrate("no json", 0, [], [], "0.2.0", 5)
+    assert result.exit_code == 2
+    assert result.stopped_at == "RED"
+
+
+def test_error_run_result_is_an_error():
+    result = error_run_result("boom", 2, [exchange(1, "vulnerable")], 5)
+    assert result.status == "error"
+    assert result.exit_code == 2
+    assert result.steps == []
+    assert [item.seq for item in result.exchanges] == [1]
 
 
 def test_run_result_maps_the_single_result():

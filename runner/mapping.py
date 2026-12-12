@@ -116,15 +116,25 @@ def map_run(
 def split_exchange_seqs(
     exchanges: list[Exchange], run_step_counts: list[int]
 ) -> list[list[int]]:
+    """Split the proxy log per run using step counts.
+
+    ExploitSpec does not say which step sent which request, so the split is exact
+    only when every step sends one request. Extra requests in a target's log stay
+    on that target's last run instead of being dropped.
+    """
     vulnerable = [e.seq for e in exchanges if e.target == "vulnerable"]
     secure = [e.seq for e in exchanges if e.target == "secure"]
-    chunks: list[list[int]] = [
-        vulnerable[: run_step_counts[0]] if run_step_counts else []
-    ]
+    if not run_step_counts:
+        return []
+    chunks: list[list[int]] = [vulnerable[: run_step_counts[0]]]
+    if len(vulnerable) > run_step_counts[0]:
+        chunks[0].extend(vulnerable[run_step_counts[0] :])
     cursor = 0
     for count in run_step_counts[1:]:
         chunks.append(secure[cursor : cursor + count])
         cursor += count
+    if len(chunks) > 1 and len(secure) > cursor:
+        chunks[-1].extend(secure[cursor:])
     return chunks
 
 
@@ -163,6 +173,48 @@ def map_calibrate(
         raw=raw,
         command=command,
         exploitspec_version=exploitspec_version,
+        duration_ms=duration_ms,
+    )
+
+
+def error_calibrate(
+    detail: str,
+    exit_code: int,
+    exchanges: list[Exchange],
+    command: list[str],
+    exploitspec_version: str,
+    duration_ms: int,
+) -> CalibrateResult:
+    """A calibrate result for when ExploitSpec exits without JSON output.
+
+    A zero exit code with no output is a protocol failure, so it becomes exit 2.
+    """
+    return CalibrateResult(
+        exit_code=exit_code if exit_code != 0 else 2,
+        stopped_at="RED",
+        runs=[],
+        exchanges=exchanges,
+        raw={"error": detail},
+        command=command,
+        exploitspec_version=exploitspec_version,
+        duration_ms=duration_ms,
+    )
+
+
+def error_run_result(
+    detail: str,
+    exit_code: int,
+    exchanges: list[Exchange],
+    duration_ms: int,
+) -> RunResult:
+    """A run result for when ExploitSpec exits without JSON output."""
+    return RunResult(
+        status="error",
+        failed_step=None,
+        failed_step_is_oracle=None,
+        steps=[],
+        exchanges=exchanges,
+        exit_code=exit_code if exit_code != 0 else 2,
         duration_ms=duration_ms,
     )
 

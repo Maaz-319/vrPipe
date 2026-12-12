@@ -54,9 +54,12 @@ async def run_cli(
 
 
 async def read_version() -> str:
-    code, stdout, stderr = await run_cli(
-        [BINARY, "version"], tempfile.gettempdir(), "unused", 10
-    )
+    try:
+        code, stdout, stderr = await run_cli(
+            [BINARY, "version"], tempfile.gettempdir(), "unused", 10
+        )
+    except (ExecutionTimeout, OSError):
+        return "unknown"
     text = (stdout or stderr).strip()
     return text.splitlines()[0] if code == 0 and text else "unknown"
 
@@ -75,12 +78,13 @@ async def reset_target(
     url = f"{upstream_url(settings, target)}/createdb"
     for attempt in range(settings.reset_attempts):
         try:
-            response = await client.get(url)
+            response = await client.get(url, timeout=settings.reset_timeout_seconds)
             if response.status_code == 200:
                 return
         except httpx.HTTPError:
             pass
-        await asyncio.sleep(0.2 * (attempt + 1))
+        if attempt + 1 < settings.reset_attempts:
+            await asyncio.sleep(0.2 * (attempt + 1))
     raise ResetFailed(
         f"{target} VAmPI did not reset after {settings.reset_attempts} attempts"
     )

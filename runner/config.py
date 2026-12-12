@@ -11,7 +11,8 @@ class Settings:
     proxy_vulnerable_port: int = 9001
     proxy_secure_port: int = 9002
     max_calibrate_runs: int = 10
-    reset_attempts: int = 10
+    reset_attempts: int = 5
+    reset_timeout_seconds: float = 1.5
 
 
 def load_settings() -> Settings:
