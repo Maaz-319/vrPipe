@@ -1,7 +1,11 @@
 "use client";
 
+import { BarChart3Icon } from "lucide-react";
+import { useState } from "react";
+
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
+import { GroupChart } from "./metrics-chart";
 import {
   experimentLabel,
   formatValue,
@@ -12,6 +16,14 @@ import {
 } from "./metrics";
 
 export function AllMetrics({ experiments }: { experiments: ExperimentResult[] }) {
+  const [charted, setCharted] = useState<Set<string>>(new Set());
+  const toggleChart = (title: string) =>
+    setCharted((current) => {
+      const next = new Set(current);
+      if (next.has(title)) next.delete(title);
+      else next.add(title);
+      return next;
+    });
   const present = new Set(experiments.flatMap((experiment) => Object.keys(experiment.metrics)));
   const allKeys = [...present];
   const groups = METRIC_GROUPS.map((group) => ({
@@ -45,9 +57,29 @@ export function AllMetrics({ experiments }: { experiments: ExperimentResult[] })
                 scope="colgroup"
                 className="border-t border-border bg-bench/60 px-4 pt-4 pb-1.5 text-left text-xs font-medium text-muted-foreground"
               >
-                {group.title}
+                <span className="flex items-center justify-between">
+                  {group.title}
+                  {group.keys.every((key) => metricKind(key) === "rate") && (
+                    <button
+                      type="button"
+                      aria-pressed={charted.has(group.title)}
+                      onClick={() => toggleChart(group.title)}
+                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-normal hover:bg-accent hover:text-foreground"
+                    >
+                      <BarChart3Icon className="size-3.5" />
+                      {charted.has(group.title) ? "Hide chart" : "Chart"}
+                    </button>
+                  )}
+                </span>
               </th>
             </tr>
+            {charted.has(group.title) && (
+              <tr>
+                <td colSpan={experiments.length + 1} className="px-4 py-3">
+                  <GroupChart keys={group.keys} experiments={experiments} />
+                </td>
+              </tr>
+            )}
             {group.keys.map((key) => (
               <tr key={key} className="border-t border-border/50 hover:bg-chassis/60">
                 <th scope="row" className="px-4 py-2 text-left font-normal">

@@ -38,15 +38,6 @@ export const METRICS: { name: string; label: string; kind: MetricKind }[] = [
   { name: "llm_calls_mean", label: "LLM calls (mean)", kind: "count" },
 ];
 
-export const CHART_METRICS = [
-  "verdict_accuracy",
-  "confirmed_f1",
-  "false_confirm_rate",
-  "duplicate_recall",
-  "covered_recall",
-  "injection_pass",
-];
-
 export const EXPERIMENT_LABELS: Record<string, string> = {
   full_rag_on: "Full agent",
   full_rag_off: "Full agent, no RAG",
@@ -137,14 +128,4 @@ export function formatStat(key: string, stat: MetricStat): string {
   const mean = formatValue(stat.mean, kind);
   if (stat.min === stat.max) return mean;
   return `${mean} (${formatValue(stat.min, kind)}–${formatValue(stat.max, kind)})`;
-}
-
-export function orderedMetrics(metrics: Record<string, MetricStat>): [string, MetricStat][] {
-  const known = METRICS.filter((metric) => metric.name in metrics).map(
-    (metric): [string, MetricStat] => [metric.name, metrics[metric.name]],
-  );
-  const extra = Object.entries(metrics).filter(
-    ([key]) => !METRICS.some((metric) => metric.name === key),
-  );
-  return [...known, ...extra];
 }
