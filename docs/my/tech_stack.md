@@ -179,7 +179,7 @@ LANGSMITH_DATASET=vrpipe-eval-v1
 # ── GitHub (fine-grained token, VAmPI fork only: contents RW + pull requests RW) ──
 GITHUB_TOKEN=
 GITHUB_REPO=Maaz-319/VAmPI
-GITHUB_BASE_BRANCH=master
+GITHUB_BASE_BRANCH=master          # Compose also passes GITHUB_REPO and GITHUB_BASE_BRANCH to the frontend build as NEXT_PUBLIC_GITHUB_REPO / NEXT_PUBLIC_GITHUB_BASE_BRANCH (code-location links)
 
 # ── App ─────────────────────────────────
 DATABASE_URL=postgresql://vrpipe:vrpipe@postgres:5432/vrpipe
@@ -197,6 +197,7 @@ MAX_TOKENS_SMALL=1500
 MAX_TOKENS_LARGE=4000
 MAX_TOKENS_JUDGE=1500
 LLM_TIMEOUT_SECONDS=60
+LLM_MAX_RETRIES=4                # transport retries, 2 s → 30 s backoff with jitter (technical_plan §11)
 API_TOKEN=                       # long random string; Compose also passes it to the frontend as NEXT_PUBLIC_API_TOKEN
 EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
 ```
@@ -215,6 +216,7 @@ The `review_all` switch is **not** in `.env`. It's a runtime setting in the `app
 | `MODEL_LARGE` | `groq/openai/gpt-oss-120b`: larger model for tool calling and YAML, ≥32k context, valid `ReportFactsOut` and `CvssOut` (2026-12-06) |
 | `MODEL_JUDGE` | `gemini/gemini-3-flash-preview`: Google family, so different from the OpenAI-family `large`. Valid on both schemas. `groq/qwen/qwen3.8-27b` was the first pick but its Groq account is restricted (2026-12-06) |
 | Cloudflare Clef via OmniRoute | No (no model ID contains `clef`, 2026-12-06) |
+| OmniRoute fallback (NFR-X2) | Off for direct IDs: `groq/openai/gpt-oss-20b`, `groq/openai/gpt-oss-120b` and `gemini/gemini-3-flash-preview` each answered as the model asked for, and an unknown `groq/does-not-exist` returned `model_not_found` instead of falling back. None of the `MODEL_*` IDs is a combo (2026-12-12) |
 | VAmPI fork commit | `f16052dce83f05847133ec98f01c5193a41de7d8` (same as upstream HEAD on 2026-12-01) |
 | ExploitSpec SHA256 (linux_amd64) | `a2e852de7b82629751d3251b2d06391ea3924e9908fc11f929a820c6d985ceee` (from `SHA256SUMS`) |
 
@@ -225,8 +227,8 @@ The `review_all` switch is **not** in `.env`. It's a runtime setting in the `app
 | Task | Command |
 |---|---|
 | First setup | `git clone --recurse-submodules …` → `cp .env.example .env` → fill in keys → `docker compose up --build` |
-| Build the RAG indexes | `docker compose exec backend uv run python -m app.rag.index --all` |
-| Load seed history | `docker compose exec backend uv run python -m app.seed` |
+| Build the RAG indexes | `docker compose exec backend python -m app.rag.index --all` (plain `python`: `uv run` tries to install dev tools in the container) |
+| Load seed history | `docker compose exec backend python -m app.seed` |
 | Backend tests | `cd backend && uv run pytest` |
 | Lint and format | `uv run ruff check --fix . && uv run ruff format .` |
 | New migration | `docker compose exec backend uv run alembic revision --autogenerate -m "…"` |

@@ -17,7 +17,11 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 
-from app.agent.llm import get_model
+from app.agent.llm import (
+    RETRY_INITIAL_DELAY_SECONDS,
+    RETRY_MAX_DELAY_SECONDS,
+    get_model,
+)
 from app.agent.middleware.audit import AuditMiddleware
 from app.agent.middleware.injection_guard import (
     InjectionGuardMiddleware,
@@ -128,7 +132,11 @@ def _middleware() -> list[AgentMiddleware[Any, Any, Any]]:
             exit_behavior="continue",
         ),
         ModelRetryMiddleware(
-            max_retries=settings.LLM_MAX_RETRIES, on_failure="continue"
+            max_retries=settings.LLM_MAX_RETRIES,
+            on_failure="continue",
+            initial_delay=RETRY_INITIAL_DELAY_SECONDS,
+            max_delay=RETRY_MAX_DELAY_SECONDS,
+            jitter=True,
         ),
         ToolErrorMiddleware(on_error=_tool_error),
         PIIMiddleware("email", strategy="redact"),

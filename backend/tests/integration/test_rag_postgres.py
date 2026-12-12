@@ -145,6 +145,28 @@ async def test_postgres_roundtrip_reuses_vectors_and_prunes_full_loads(
     ]
 
 
+async def test_clear_deletes_every_row_and_returns_the_count(
+    database: tuple[AsyncEngine, str],
+) -> None:
+    engine, schema = database
+    cfg = _config("synthetic")
+    store = PostgresVectorStore(
+        engine, {cfg.name: cfg}, SyntheticEmbeddings(), "synthetic", schema=schema
+    )
+    await store.initialize()
+    await ChunkIngestPipeline(store).ingest(
+        cfg,
+        [
+            _note("a", "garden checklist", "outdoors"),
+            _note("b", "book list", "indoors"),
+        ],
+    )
+
+    assert await store.clear("notes") == 2
+    assert await store.get_by_filter("notes", {}) == []
+    assert await store.clear("notes") == 0
+
+
 async def test_postgres_ingestion_is_rerunnable_and_reports_model_changes(
     database: tuple[AsyncEngine, str],
 ) -> None:

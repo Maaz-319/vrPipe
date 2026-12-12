@@ -11,25 +11,56 @@ from langchain_core.messages import (
     SystemMessage,
     ToolMessage,
 )
-from openai import BadRequestError
+from openai import (
+    APIConnectionError,
+    APITimeoutError,
+    BadRequestError,
+    InternalServerError,
+    RateLimitError,
+)
 from pydantic import BaseModel
 
+from app.agent.events import emit_failed_llm_call
 from app.agent.schemas.enums import Tier
 from app.config import settings
 
 SCHEMA_RETRIES = 2
 PROVIDER_SCHEMA_REJECTION = "tool call validation failed"
+RETRY_INITIAL_DELAY_SECONDS = 2.0
+RETRY_MAX_DELAY_SECONDS = 30.0
+TRANSPORT_ERRORS: tuple[type[Exception], ...] = (
+    RateLimitError,
+    APIConnectionError,
+    APITimeoutError,
+    InternalServerError,
+)
 logger = logging.getLogger(__name__)
 
 
 class StructuredOutputError(Exception):
     """A model kept answering outside the schema after every schema retry."""
 
-    def __init__(self, node: str, schema_name: str, last_error: str) -> None:
+    def __init__(
+        self,
+        node: str,
+        schema_name: str,
+        last_error: str,
+        *,
+        tier: Tier,
+        model: str,
+        tokens_in: int,
+        tokens_out: int,
+        latency_ms: int,
+    ) -> None:
         super().__init__(f"{node}: no valid {schema_name} after retries: {last_error}")
         self.node = node
         self.schema_name = schema_name
         self.last_error = last_error
+        self.tier = tier
+        self.model = model
+        self.tokens_in = tokens_in
+        self.tokens_out = tokens_out
+        self.latency_ms = latency_ms
 
 
 @dataclass(frozen=True)
@@ -54,7 +85,11 @@ def _tier_settings(tier: Tier) -> tuple[str, int]:
 
 
 def get_model(tier: Tier) -> BaseChatModel:
-    """Chat model for a tier through OmniRoute. Transport retries live in the client."""
+    """Chat model for a tier through OmniRoute.
+
+    The client never retries. Callers add transport retries with the §11 backoff,
+    so the two layers never multiply.
+    """
     model, max_tokens = _tier_settings(tier)
     if not model:
         raise ValueError(f"MODEL_{tier.upper()} is not set")
@@ -66,7 +101,7 @@ def get_model(tier: Tier) -> BaseChatModel:
         temperature=0,
         max_tokens=max_tokens,
         timeout=settings.LLM_TIMEOUT_SECONDS,
-        max_retries=settings.LLM_MAX_RETRIES,
+        max_retries=0,
     )
 
 
@@ -104,12 +139,23 @@ async def structured[T: BaseModel](
     and latency summed over all attempts for the `llm_call` event.
     """
     configured, _ = _tier_settings(tier)
-    runnable = get_model(tier).with_structured_output(
-        schema, method="function_calling", include_raw=True
+    runnable = (
+        get_model(tier)
+        .with_structured_output(schema, method="function_calling", include_raw=True)
+        .with_retry(
+            retry_if_exception_type=TRANSPORT_ERRORS,
+            stop_after_attempt=settings.LLM_MAX_RETRIES + 1,
+            wait_exponential_jitter=True,
+            exponential_jitter_params={
+                "initial": RETRY_INITIAL_DELAY_SECONDS,
+                "max": RETRY_MAX_DELAY_SECONDS,
+            },
+        )
     )
     messages: list[BaseMessage] = [SystemMessage(system), HumanMessage(user)]
     last_error = ""
     tokens_in = tokens_out = 0
+    answered = ""
     started = time.perf_counter()
     for _ in range(SCHEMA_RETRIES + 1):
         try:
@@ -126,6 +172,7 @@ async def structured[T: BaseModel](
         if isinstance(raw, AIMessage) and raw.usage_metadata:
             tokens_in += raw.usage_metadata["input_tokens"]
             tokens_out += raw.usage_metadata["output_tokens"]
+        answered = raw.response_metadata.get("model_name") or answered
         parsed = result["parsed"]
         if isinstance(parsed, schema):
             model = raw.response_metadata.get("model_name") or configured
@@ -137,7 +184,22 @@ async def structured[T: BaseModel](
                 tokens_out=tokens_out,
                 latency_ms=round((time.perf_counter() - started) * 1000),
             )
-        error = result["parsing_error"]
-        last_error = str(error) if error is not None else "no tool call in the answer"
+        parsing_error = result["parsing_error"]
+        last_error = (
+            str(parsing_error)
+            if parsing_error is not None
+            else "no tool call in the answer"
+        )
         messages.extend(_retry_messages(raw, schema.__name__, last_error))
-    raise StructuredOutputError(node, schema.__name__, last_error)
+    error = StructuredOutputError(
+        node,
+        schema.__name__,
+        last_error,
+        tier=tier,
+        model=answered or configured,
+        tokens_in=tokens_in,
+        tokens_out=tokens_out,
+        latency_ms=round((time.perf_counter() - started) * 1000),
+    )
+    emit_failed_llm_call(error)
+    raise error
