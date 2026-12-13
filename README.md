@@ -266,6 +266,7 @@ scripts/run_eval.sh --target llm_only --run 1 --ran-by <your initials>
 
 - One JSON record per report lands in `evals/results/runs/<eval_version>/<experiment>/run<N>/`. Stopping the run and starting it again with the same arguments skips the finished reports and retries infra errors.
 - `--only E-001,E-002` runs a few reports. The test split refuses reports whose label has no `reviewed_by`.
+- `--judge` (full experiments only) asks the judge model (`MODEL_JUDGE`) whether each summary claim is backed by the evidence it cites, and stores the answers in the record's `judge` field. Reports that already have an `ok` record are skipped, so use a fresh `--run` number to get judge data.
 - `--explain` saves the raw duplicate candidate scores in each report's audit trail. Use it on the dev split to tune the `history` and `saved_specs` thresholds (§17.9).
 - Don't process reports through the UI while an eval runs on the same machine: the sandbox lock only works inside one process.
 

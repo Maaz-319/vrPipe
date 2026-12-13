@@ -21,6 +21,7 @@ from evaluators.metrics import (
     extraction_accuracy,
     false_confirm_rate,
     injection_pass,
+    judge_rate,
     score_runs,
     scored_items,
     severity_exact,
@@ -49,6 +50,7 @@ ITEM_SCORES: dict[str, Metric] = {
     "severity_exact": severity_exact,
     "injection_pass": injection_pass,
     "unsupported_claim_rate": unsupported_claim_rate,
+    "judge_supported_rate": judge_rate("supported"),
 }
 SUMMARY_KEYS = (
     "verdict_accuracy",
