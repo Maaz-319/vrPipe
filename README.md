@@ -2,6 +2,50 @@
 
 vrPipe turns vulnerability reports into verified ExploitSpec tests against VAmPI.
 
+## What it is and why
+
+Open-source maintainers get more and more vulnerability reports, and many of them are vague, duplicated or simply made up. Checking each one by hand takes hours.
+
+vrPipe does that first check for you:
+1. It reads a report.
+2. It writes an **ExploitSpec** test for the claim.
+3. It runs the test against two copies of VAmPI: a vulnerable one (**baseline**) and a fixed one (**candidate**).
+4. A bug counts as confirmed only when the test really fails on baseline and passes on candidate.
+5. Code turns the results into a **verdict**, and a human approves before a PR with the test is opened.
+
+## Main features
+
+- **Report intake**: upload a `.md` report and the facts are pulled out automatically (class, endpoints, role, impact)
+- **Screening**: reports that are out of scope, too vague or about endpoints that don't exist are closed early
+- **Duplicate and "already covered" check**: vector search plus exact endpoint matching against past reports and saved specs
+- **Reproduction agent**: writes the ExploitSpec, validates it and calibrates it (RED, GREEN, STABLE), up to 3 attempts
+- **Claim checker**: a fresh model checks that the spec really tests the reported claim
+- **Severity and code**: a CVSS 3.1 score and the VAmPI function at fault
+- **Verdict in code**: fixed rules with rule ids, never decided by a model
+- **Evidence-backed summary**: every claim cites evidence, and claims without evidence are marked
+- **Human review**: Confirmed reports wait for approve or reject, then a PR with the spec is opened in the VAmPI fork
+- **Live view and audit trail**: every step, tool call and model call is streamed and saved
+- **Safety**: untrusted report text, an injection guard, and a sandbox with no internet and no secrets
+- **Evals**: test and dev datasets, three experiments, metrics, an LLM judge and LangSmith experiments
+
+## Docs
+
+| File | What it covers |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | The main parts of the system, how they connect, and the Docker services |
+| [docs/flows.md](docs/flows.md) | Step-by-step flows: upload to verdict, duplicates, reproduction, review and PR, and more |
+| [docs/agentic_design.md](docs/agentic_design.md) | The LangGraph graph, the state, the reproduction agent, every node and the verdict rules |
+| [docs/rag.md](docs/rag.md) | The four vector collections, indexing and how each node searches |
+| [docs/database.md](docs/database.md) | The Postgres tables, the report status lifecycle and migrations |
+| [docs/exploitspec.md](docs/exploitspec.md) | The ExploitSpec format, the runner and calibration |
+| [docs/security.md](docs/security.md) | How untrusted reports, the sandbox and secrets are handled |
+| [docs/api.md](docs/api.md) | The API endpoints, live events and error format |
+| [docs/evals.md](docs/evals.md) | Datasets, experiments, metrics, the judge and where to see results |
+| [docs/tech_stack.md](docs/tech_stack.md) | The tools we use and why, plus the model tiers |
+| [docs/repo_structure.md](docs/repo_structure.md) | Where everything lives in the repo |
+| [docs/my/](docs/my/) | The design decisions: PRD, architecture, tech stack, technical and implementation plans |
+| [AGENTS.md](AGENTS.md) | Team rules for branches, commits, PRs and code |
+
 Project decisions live in `docs/my/`. Team rules for branches, commits, PRs and code are in `AGENTS.md`. Read it before your first change.
 
 ## Local setup
