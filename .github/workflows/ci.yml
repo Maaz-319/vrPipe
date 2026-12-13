@@ -73,7 +73,7 @@ jobs:
       - run: uv run ruff format --check . ../evals
       - run: uv run pyright
       - name: pytest (exit 5 = no tests yet)
-        run: uv run pytest -m "not integration" || [ $? -eq 5 ]
+        run: uv run pytest -m "not integration" tests ../evals/tests || [ $? -eq 5 ]
 
   runner:
     needs: changes

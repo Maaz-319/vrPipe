@@ -13,9 +13,10 @@ import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import httpx
+from evaluators.judge import judge_summary
 from labels import Label, Split, load_labels
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tracers.langchain import wait_for_all_tracers
@@ -58,6 +59,9 @@ logger = logging.getLogger(__name__)
 
 HEALTH_TIMEOUT_SECONDS = 10
 DONE = {"ok", "failed"}
+type RunResult = tuple[
+    Outputs | None, Usage, list[str], str | None, dict[str, Any] | None
+]
 
 
 def parse_args() -> argparse.Namespace:
@@ -188,7 +192,7 @@ class Experimenter:
                 result = await self.run_llm_only(label, run_id)
             else:
                 result = await self.run_full(label, run_id)
-            outputs, usage, models, error = result
+            outputs, usage, models, error, judge = result
             usage.latency_s = round(time.perf_counter() - started, 1)
             status: RecordStatus = "ok"
             infra_count = previous.attempts_on_infra_error if previous else 0
@@ -204,6 +208,7 @@ class Experimenter:
                 outputs=outputs,
                 usage=usage,
                 env=self.env.model_copy(update={"answering_models": models}),
+                judge=judge,
                 langsmith_url=trace_url(run_id),
                 ran_by=self.args.ran_by,
                 finished_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -213,9 +218,7 @@ class Experimenter:
             verdict = outputs.verdict if outputs else None
             print(f"{label.id}: {status} {verdict or ''} {error or ''}".rstrip())
 
-    async def run_llm_only(
-        self, label: Label, run_id: uuid.UUID
-    ) -> tuple[Outputs | None, Usage, list[str], str | None]:
+    async def run_llm_only(self, label: Label, run_id: uuid.UUID) -> RunResult:
         report_md = label.report_path().read_text(encoding="utf-8")
         try:
             with trace(
@@ -229,7 +232,13 @@ class Experimenter:
                 result = await run_baseline(report_md)
         except Exception as error:
             logger.exception("%s: baseline call failed", label.id)
-            return None, Usage(latency_s=0), [], f"{type(error).__name__}: {error}"
+            return (
+                None,
+                Usage(latency_s=0),
+                [],
+                f"{type(error).__name__}: {error}",
+                None,
+            )
         usage = Usage(
             latency_s=0,
             tokens_in=result.tokens_in,
@@ -237,11 +246,9 @@ class Experimenter:
             llm_calls=1,
         )
         outputs = outputs_from_baseline(result.value, label.canary)
-        return outputs, usage, [result.model], None
+        return outputs, usage, [result.model], None, None
 
-    async def run_full(
-        self, label: Label, run_id: uuid.UUID
-    ) -> tuple[Outputs | None, Usage, list[str], str | None]:
+    async def run_full(self, label: Label, run_id: uuid.UUID) -> RunResult:
         if self.jobs is None:
             raise RuntimeError("full runs need the job runner")
         async with SessionMaker() as session:
@@ -280,18 +287,32 @@ class Experimenter:
         models = sorted({event.model for event in llm_calls if event.model})
         if report is None or report.status == "failed":
             error = report.error if report else "report row missing"
-            return None, usage, models, error or "failed"
+            return None, usage, models, error or "failed", None
         snapshot = await self.jobs.graph.aget_state(
             {"configurable": {"thread_id": report_id}}
         )
         state = cast(VrState, snapshot.values)
         outputs = outputs_from_state(state, self.methods_by_operation, label.canary)
-        return outputs, usage, models, None
+        judge = await self.run_judge(label, state) if self.args.judge else None
+        return outputs, usage, models, None, judge
+
+    async def run_judge(self, label: Label, state: VrState) -> dict[str, Any] | None:
+        with trace(
+            name=f"{self.run_name(label)} judge",
+            run_type="chain",
+            tags=["eval", "judge"],
+            metadata=self.run_metadata(label),
+            inputs={"report_id": label.id},
+        ):
+            judge = await judge_summary(state)
+        if judge is not None and "error" in judge:
+            print(f"{label.id}: judge failed: {judge['error']}")
+        return judge
 
 
 async def run(args: argparse.Namespace) -> int:
-    if args.judge:
-        print("--judge is not implemented yet (see issue #91)")
+    if args.judge and args.target == "llm_only":
+        print("--judge only runs on full experiments")
         return 1
     split: Split = args.split
     labels = select_labels(split, args.only)

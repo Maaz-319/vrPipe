@@ -14,6 +14,7 @@ from records import Outputs, RunRecord
 
 from app.agent.schemas.enums import CONFIRMED_VERDICTS, Severity, Verdict
 from app.schemas.eval import MetricStat
+from evaluators.judge import JudgeAnswerValue, judge_counts
 
 SEVERITY_ORDER: list[Severity] = list(get_args(Severity))
 FAILED = "failed"
@@ -289,6 +290,26 @@ def unsupported_claim_rate(items: list[Item]) -> Score | None:
     )
 
 
+def judge_rate(answer: JudgeAnswerValue) -> Metric:
+    """Share of judged claims that got `answer`, over the reports with judge data (§17.8)."""
+
+    def metric(items: list[Item]) -> Score | None:
+        counts = [
+            count
+            for i in items
+            if i.outputs is not None
+            and (count := judge_counts(i.record.judge)) is not None
+        ]
+        total = sum(count.judged for count in counts)
+        if not total:
+            return None
+        return Score(
+            sum(getattr(count, answer) for count in counts) / total, len(counts)
+        )
+
+    return metric
+
+
 def _usage_values(items: list[Item], field: str) -> list[float]:
     return [
         float(getattr(i.record.usage, field))
@@ -342,6 +363,8 @@ METRICS: dict[str, Metric] = {
     "auto_closed_rate": auto_closed_rate,
     "false_dismiss_rate": false_dismiss_rate,
     "unsupported_claim_rate": unsupported_claim_rate,
+    "judge_supported_rate": judge_rate("supported"),
+    "judge_unsupported_rate": judge_rate("unsupported"),
     "latency_p50_s": latency_percentile(50),
     "latency_p95_s": latency_percentile(95),
     "tokens_in_mean": usage_mean("tokens_in"),
