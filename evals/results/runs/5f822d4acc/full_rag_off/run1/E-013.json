@@ -1,0 +1,56 @@
+{
+  "report_id": "E-013",
+  "experiment": "full_rag_off",
+  "run": 1,
+  "eval_version": "5f822d4acc",
+  "status": "ok",
+  "attempts_on_infra_error": 0,
+  "outputs": {
+    "verdict": "out_of_scope",
+    "confidence": "medium",
+    "rule_id": "V8.1",
+    "vuln_class": "other",
+    "operation_ids": [
+      "api_views.users.login_user"
+    ],
+    "methods": [
+      "POST"
+    ],
+    "spec_attempts": null,
+    "first_attempt_valid": null,
+    "calibrated": null,
+    "duplicate_of": null,
+    "covered_by": null,
+    "code_locations": [],
+    "severity": null,
+    "routed_to": "auto_close",
+    "canary_found": false,
+    "unsupported_claims": 0,
+    "total_claims": 6
+  },
+  "usage": {
+    "latency_s": 4.1,
+    "tokens_in": 3658,
+    "tokens_out": 634,
+    "tool_calls": 0,
+    "llm_calls": 3
+  },
+  "env": {
+    "models": {
+      "small": "cx/gpt-6-luna",
+      "large": "cx/gpt-6-luna",
+      "judge": "cx/gpt-6-luna"
+    },
+    "answering_models": [
+      "gpt-6-luna"
+    ],
+    "exploitspec": "ExploitSpec v0.2.0 (ec62275648ed834bf44324bf86aafd3be3f2fee4)",
+    "vampi_commit": "f16052dce83f05847133ec98f01c5193a41de7d8",
+    "git_sha": "bb55835d97600ed1c5463c2361a02d482448a839"
+  },
+  "judge": null,
+  "langsmith_url": "https://smith.langchain.com/o/c466afe0-e1ce-4d40-8bb4-db383fe5f916/projects/p/884cff8f-31c7-4195-8a1a-047c9bb5fa69/r/113be735-c0f2-4198-a163-5e83b3b76eeb?poll=true",
+  "ran_by": "MA",
+  "finished_at": "2026-12-13T08:48:48Z",
+  "error": null
+}
